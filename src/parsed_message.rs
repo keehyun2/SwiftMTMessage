@@ -36,6 +36,8 @@ pub enum ParsedSwiftMessage {
     MT204(Box<SwiftMessage<MT204>>),
     #[serde(rename = "205")]
     MT205(Box<SwiftMessage<MT205>>),
+    #[serde(rename = "300")]
+    MT300(Box<SwiftMessage<MT300>>),
     #[serde(rename = "210")]
     MT210(Box<SwiftMessage<MT210>>),
     #[serde(rename = "290")]
@@ -89,6 +91,7 @@ impl ParsedSwiftMessage {
             ParsedSwiftMessage::MT202(_) => "202",
             ParsedSwiftMessage::MT204(_) => "204",
             ParsedSwiftMessage::MT205(_) => "205",
+            ParsedSwiftMessage::MT300(_) => "300",
             ParsedSwiftMessage::MT210(_) => "210",
             ParsedSwiftMessage::MT290(_) => "290",
             ParsedSwiftMessage::MT291(_) => "291",
@@ -394,6 +397,18 @@ impl ParsedSwiftMessage {
             _ => None,
         }
     }
+    pub fn as_mt300(&self) -> Option<&SwiftMessage<MT300>> {
+        match self {
+            ParsedSwiftMessage::MT300(msg) => Some(msg),
+            _ => None,
+        }
+    }
+    pub fn into_mt300(self) -> Option<SwiftMessage<MT300>> {
+        match self {
+            ParsedSwiftMessage::MT300(msg) => Some(*msg),
+            _ => None,
+        }
+    }
     pub fn into_mt290(self) -> Option<SwiftMessage<MT290>> {
         match self {
             ParsedSwiftMessage::MT290(msg) => Some(*msg),
@@ -492,6 +507,7 @@ impl ParsedSwiftMessage {
             ParsedSwiftMessage::MT202(mt202) => mt202.validate(),
             ParsedSwiftMessage::MT204(mt204) => mt204.validate(),
             ParsedSwiftMessage::MT205(mt205) => mt205.validate(),
+            ParsedSwiftMessage::MT300(mt300) => mt300.validate(),
             ParsedSwiftMessage::MT210(mt210) => mt210.validate(),
             ParsedSwiftMessage::MT290(mt290) => mt290.validate(),
             ParsedSwiftMessage::MT291(mt291) => mt291.validate(),

@@ -217,6 +217,7 @@ impl Validate {
             ParsedSwiftMessage::MT204(msg) => msg.fields.validate_network_rules(false),
             ParsedSwiftMessage::MT205(msg) => msg.fields.validate_network_rules(false),
             ParsedSwiftMessage::MT210(msg) => msg.fields.validate_network_rules(false),
+            ParsedSwiftMessage::MT300(msg) => msg.fields.validate_network_rules(false),
             ParsedSwiftMessage::MT290(msg) => msg.fields.validate_network_rules(false),
             ParsedSwiftMessage::MT291(msg) => msg.fields.validate_network_rules(false),
             ParsedSwiftMessage::MT292(msg) => msg.fields.validate_network_rules(false),

@@ -6,6 +6,7 @@
 //! ## Message Categories
 //! - **Category 1 (MT1xx):** Customer payments and cheques
 //! - **Category 2 (MT2xx):** Financial institution transfers
+//! - **Category 3 (MT3xx):** Treasury markets - FX, money markets and derivatives
 //! - **Category 9 (MT9xx):** Cash management and customer statements
 //!
 //! ## Usage
@@ -43,6 +44,7 @@ pub mod mt291;
 pub mod mt292;
 pub mod mt296;
 pub mod mt299;
+pub mod mt300;
 pub mod mt900;
 pub mod mt910;
 pub mod mt920;
@@ -70,6 +72,7 @@ pub use mt291::MT291;
 pub use mt292::MT292;
 pub use mt296::MT296;
 pub use mt299::MT299;
+pub use mt300::MT300;
 pub use mt900::MT900;
 pub use mt910::MT910;
 pub use mt920::{MT920, MT920Sequence};
