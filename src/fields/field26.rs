@@ -99,6 +99,11 @@ impl SwiftField for Field26H {
     where
         Self: Sized,
     {
+        if input.is_empty() {
+            return Err(ParseError::InvalidFormat {
+                message: "Field 26H reference cannot be empty".to_string(),
+            });
+        }
         let reference = parse_max_length(input, 16, "Field 26H reference")?;
         parse_swift_chars(&reference, "Field 26H reference")?;
         if reference.starts_with('/') || reference.ends_with('/') {

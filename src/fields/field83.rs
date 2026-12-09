@@ -109,7 +109,10 @@ impl SwiftField for Field83Party {
         match variant {
             Some("A") => Ok(Field83Party::A(Field83A::parse(value)?)),
             Some("J") => Ok(Field83Party::J(PartyJIdentification::parse(value)?)),
-            _ => Self::parse(value),
+            None => Self::parse(value),
+            Some(v) => Err(ParseError::InvalidFormat {
+                message: format!("Field 83a does not allow option '{}'", v),
+            }),
         }
     }
 

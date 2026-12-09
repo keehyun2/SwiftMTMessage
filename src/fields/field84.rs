@@ -84,18 +84,35 @@ impl SwiftField for Field84B {
         }
 
         let lines: Vec<&str> = input.lines().collect();
+        if lines.len() > 2 {
+            return Err(ParseError::InvalidFormat {
+                message: format!(
+                    "Field 84B allows at most 2 lines (party identifier + location), found {}",
+                    lines.len()
+                ),
+            });
+        }
+
         let mut party_identifier = None;
         let mut location = None;
 
-        if lines.len() >= 2 {
-            if !lines[0].is_empty() {
-                party_identifier = Some(parse_max_len(lines[0], 34)?);
-            }
+        if lines.len() == 2 {
+            let id =
+                parse_party_identifier(lines[0])?.ok_or_else(|| ParseError::InvalidFormat {
+                    message:
+                        "Field 84B first line must be a valid party identifier starting with '/'"
+                            .to_string(),
+                })?;
+            party_identifier = Some(format!("/{}", id));
             if !lines[1].is_empty() {
                 location = Some(parse_max_len(lines[1], 35)?);
             }
-        } else if !lines[0].is_empty() {
-            location = Some(parse_max_len(lines[0], 35)?);
+        } else if lines.len() == 1 && !lines[0].is_empty() {
+            if let Some(id) = parse_party_identifier(lines[0])? {
+                party_identifier = Some(format!("/{}", id));
+            } else {
+                location = Some(parse_max_len(lines[0], 35)?);
+            }
         }
 
         Ok(Field84B {
@@ -158,10 +175,10 @@ impl SwiftField for Field84D {
         }
 
         let name_lines: Vec<&str> = text.lines().collect();
-        if name_lines.len() > 4 {
+        if name_lines.is_empty() || name_lines.len() > 4 {
             return Err(ParseError::InvalidFormat {
                 message: format!(
-                    "Field 84D name and address allows a maximum of 4 lines, found {}",
+                    "Field 84D name and address requires 1 to 4 lines, found {}",
                     name_lines.len()
                 ),
             });
@@ -228,16 +245,16 @@ impl SwiftField for Field84DealingBranch {
             return Ok(Field84DealingBranch::A(field));
         }
 
+        if let Ok(field) = PartyJIdentification::parse(input) {
+            return Ok(Field84DealingBranch::J(field));
+        }
+
         if let Ok(field) = Field84D::parse(input) {
             return Ok(Field84DealingBranch::D(field));
         }
 
         if let Ok(field) = Field84B::parse(input) {
             return Ok(Field84DealingBranch::B(field));
-        }
-
-        if let Ok(field) = PartyJIdentification::parse(input) {
-            return Ok(Field84DealingBranch::J(field));
         }
 
         Err(ParseError::InvalidFormat {
@@ -258,7 +275,10 @@ impl SwiftField for Field84DealingBranch {
             Some("B") => Ok(Field84DealingBranch::B(Field84B::parse(value)?)),
             Some("D") => Ok(Field84DealingBranch::D(Field84D::parse(value)?)),
             Some("J") => Ok(Field84DealingBranch::J(PartyJIdentification::parse(value)?)),
-            _ => Self::parse(value),
+            None => Self::parse(value),
+            Some(v) => Err(ParseError::InvalidFormat {
+                message: format!("Field 84a does not allow option '{}'", v),
+            }),
         }
     }
 

@@ -36,25 +36,33 @@ impl SwiftField for Field35B {
         let lines: Vec<&str> = input.lines().collect();
         let mut desc_start = 0;
 
-        // Optional first line: ISIN1!e12!c
+        // Optional first line: ISIN1!e12!c (mandatory single space after ISIN)
         if let Some(&first) = lines.first()
-            && let Some(code) = first.strip_prefix("ISIN")
+            && let Some(after_isin) = first.strip_prefix("ISIN")
         {
-            let code = code.strip_prefix(' ').unwrap_or(code);
-            if code.len() != 12 {
+            let Some(code) = after_isin.strip_prefix(' ') else {
+                return Err(ParseError::InvalidFormat {
+                    message: "Field 35B ISIN must be followed by a single space (ISIN1!e12!c)"
+                        .to_string(),
+                });
+            };
+            if code.len() != 12
+                || !code
+                    .chars()
+                    .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+            {
                 return Err(ParseError::InvalidFormat {
                     message: format!(
-                        "Field 35B ISIN code must be 12 characters, found {}",
-                        code.len()
+                        "Field 35B ISIN code must be 12!c (12 uppercase alphanumeric chars), found '{}'",
+                        code
                     ),
                 });
             }
-            parse_swift_chars(code, "Field 35B ISIN code")?;
             isin = Some(code.to_string());
             desc_start = 1;
         }
 
-        // Description: up to 4 lines of 35 chars
+        // Description: up to 4 lines of 35x
         let mut description = Vec::new();
         for &line in lines.get(desc_start..).unwrap_or(&[]) {
             if line.len() > 35 {
@@ -63,6 +71,7 @@ impl SwiftField for Field35B {
                         .to_string(),
                 });
             }
+            parse_swift_chars(line, "Field 35B description")?;
             description.push(line.to_string());
         }
         if description.len() > 4 {
@@ -126,35 +135,39 @@ impl SwiftField for Field35C {
     where
         Self: Sized,
     {
-        if input.len() < 9 || input.len() > 40 {
-            return Err(ParseError::InvalidFormat {
-                message: format!(
-                    "Field 35C must be 9x[/30x], found {} characters",
-                    input.len()
-                ),
-            });
-        }
-
+        // Format: 9x[/30x]
         let (token_identifier, description) = match input.split_once('/') {
             Some((id, desc)) => {
-                if id.len() != 9 {
+                if id.is_empty() || id.len() > 9 {
                     return Err(ParseError::InvalidFormat {
-                        message: "Field 35C identifier must be 9 characters".to_string(),
+                        message: format!(
+                            "Field 35C identifier must be 1..=9 characters (9x), found {}",
+                            id.len()
+                        ),
                     });
                 }
-                if desc.len() > 30 {
+                if desc.is_empty() || desc.len() > 30 {
                     return Err(ParseError::InvalidFormat {
-                        message: "Field 35C description must not exceed 30 characters".to_string(),
+                        message: format!(
+                            "Field 35C description must be 1..=30 characters (30x), found {}",
+                            desc.len()
+                        ),
                     });
                 }
+                parse_swift_chars(id, "Field 35C identifier")?;
+                parse_swift_chars(desc, "Field 35C description")?;
                 (id, Some(desc.to_string()))
             }
             None => {
-                if input.len() != 9 {
+                if input.is_empty() || input.len() > 9 {
                     return Err(ParseError::InvalidFormat {
-                        message: "Field 35C identifier must be 9 characters".to_string(),
+                        message: format!(
+                            "Field 35C identifier must be 1..=9 characters (9x), found {}",
+                            input.len()
+                        ),
                     });
                 }
+                parse_swift_chars(input, "Field 35C identifier")?;
                 (input, None)
             }
         };
@@ -205,9 +218,11 @@ mod tests {
         // Empty (T17)
         assert!(Field35B::parse("").is_err());
 
-        // Wrong ISIN length (T12)
+        // Wrong ISIN length or missing space or non-alphanumeric (T12)
         assert!(Field35B::parse("ISIN US0003500A4").is_err());
         assert!(Field35B::parse("ISIN US0003500A499").is_err());
+        assert!(Field35B::parse("ISINUS0003500A49").is_err());
+        assert!(Field35B::parse("ISIN us0003500a49").is_err());
 
         // More than 4 description lines
         assert!(Field35B::parse("A\nB\nC\nD\nE").is_err());
@@ -227,7 +242,11 @@ mod tests {
         assert_eq!(field.description.as_deref(), Some("Bitcoin Euro"));
         assert_eq!(field.to_swift_string(), ":35C:BTCEUR28X/Bitcoin Euro");
 
-        assert!(Field35C::parse("BTCEUR28").is_err());
+        // 9x allows up to 9 chars; empty, >9 chars, or empty description after '/' fail
+        assert!(Field35C::parse("BTC123").is_ok());
+        assert!(Field35C::parse("").is_err());
+        assert!(Field35C::parse("1234567890").is_err());
+        assert!(Field35C::parse("BTCEUR28X/").is_err());
         assert!(Field35C::parse("BTCEUR28X/description longer than thirty chars!").is_err());
     }
 }

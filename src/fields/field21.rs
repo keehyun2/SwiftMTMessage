@@ -340,6 +340,11 @@ impl SwiftField for Field21A {
     where
         Self: Sized,
     {
+        if input.is_empty() {
+            return Err(ParseError::InvalidFormat {
+                message: "Field 21A reference cannot be empty".to_string(),
+            });
+        }
         let reference = parse_max_length(input, 16, "Field 21A reference")?;
         parse_swift_chars(&reference, "Field 21A reference")?;
         validate_no_double_slash(&reference, "Field 21A reference")?;
@@ -374,6 +379,11 @@ impl SwiftField for Field21G {
     where
         Self: Sized,
     {
+        if input.is_empty() {
+            return Err(ParseError::InvalidFormat {
+                message: "Field 21G reference cannot be empty".to_string(),
+            });
+        }
         let reference = parse_max_length(input, 16, "Field 21G reference")?;
         parse_swift_chars(&reference, "Field 21G reference")?;
         validate_no_double_slash(&reference, "Field 21G reference")?;
@@ -440,6 +450,11 @@ impl SwiftField for Field21H {
             });
         }
 
+        if reference.is_empty() {
+            return Err(ParseError::InvalidFormat {
+                message: "Field 21H reference cannot be empty".to_string(),
+            });
+        }
         let reference = parse_max_length(reference, 16, "Field 21H reference")?;
         parse_swift_chars(&reference, "Field 21H reference")?;
         validate_no_double_slash(&reference, "Field 21H reference")?;

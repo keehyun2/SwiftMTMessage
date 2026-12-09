@@ -80,10 +80,10 @@ macro_rules! party_ad_structs {
                 }
 
                 let name_lines: Vec<&str> = text.lines().collect();
-                if name_lines.len() > 4 {
+                if name_lines.is_empty() || name_lines.len() > 4 {
                     return Err(ParseError::InvalidFormat {
                         message: format!(
-                            concat!("Field ", $name, " name and address allows a maximum of 4 lines, found {}"),
+                            concat!("Field ", $tag_d, " name and address requires 1 to 4 lines, found {}"),
                             name_lines.len()
                         ),
                     });
@@ -131,7 +131,7 @@ pub enum Field89ClearingBroker {
     #[serde(rename = "89D")]
     D(Field89D),
     /// Option J: Party Identification (5*40x)
-    #[serde(rename = "88J")]
+    #[serde(rename = "89J")]
     J(PartyJIdentification),
 }
 
@@ -151,12 +151,12 @@ impl SwiftField for Field89ClearingBroker {
             return Ok(Field89ClearingBroker::A(field));
         }
 
-        if let Ok(field) = Field89D::parse(input) {
-            return Ok(Field89ClearingBroker::D(field));
-        }
-
         if let Ok(field) = PartyJIdentification::parse(input) {
             return Ok(Field89ClearingBroker::J(field));
+        }
+
+        if let Ok(field) = Field89D::parse(input) {
+            return Ok(Field89ClearingBroker::D(field));
         }
 
         Err(ParseError::InvalidFormat {
@@ -178,7 +178,10 @@ impl SwiftField for Field89ClearingBroker {
             Some("J") => Ok(Field89ClearingBroker::J(PartyJIdentification::parse(
                 value,
             )?)),
-            _ => Self::parse(value),
+            None => Self::parse(value),
+            Some(v) => Err(ParseError::InvalidFormat {
+                message: format!("Field 89a does not allow option '{}'", v),
+            }),
         }
     }
 

@@ -145,7 +145,20 @@ impl SwiftField for Field33E {
         }
 
         let currency = super::swift_utils::parse_currency_non_commodity(&input[0..3])?;
-        let amount = super::swift_utils::parse_amount_with_currency(&input[3..], &currency)?;
+        let amount_str = &input[3..];
+        if amount_str.len() > 15
+            || !amount_str.contains(',')
+            || amount_str.starts_with(',')
+            || !amount_str.chars().all(|c| c.is_ascii_digit() || c == ',')
+        {
+            return Err(ParseError::InvalidFormat {
+                message: format!(
+                    "Field 33E amount must be 15d with mandatory decimal comma, found '{}'",
+                    amount_str
+                ),
+            });
+        }
+        let amount = super::swift_utils::parse_amount_with_currency(amount_str, &currency)?;
 
         Ok(Field33E { currency, amount })
     }
@@ -172,5 +185,8 @@ mod tests_33_mt300 {
 
         assert!(Field33E::parse("US").is_err());
         assert!(Field33E::parse("XAU100,00").is_err());
+        assert!(Field33E::parse("USD-100,00").is_err());
+        assert!(Field33E::parse("USD500000").is_err());
+        assert!(Field33E::parse("USD12345678901234,5").is_err());
     }
 }

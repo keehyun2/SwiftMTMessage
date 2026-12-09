@@ -201,9 +201,14 @@ impl SwiftField for Field34C {
             });
         }
 
-        let (negative, amount_part) = match rest.strip_prefix('N') {
-            Some(rest) => (true, rest),
-            None => (false, rest),
+        let has_negative_sign = rest.len() >= 5
+            && rest.starts_with('N')
+            && rest.as_bytes()[1..4].iter().all(|b| b.is_ascii_uppercase())
+            && rest.as_bytes()[4].is_ascii_digit();
+        let (negative, amount_part) = if has_negative_sign {
+            (true, &rest[1..])
+        } else {
+            (false, rest)
         };
 
         if amount_part.len() < 4 {
@@ -216,11 +221,24 @@ impl SwiftField for Field34C {
         }
 
         let currency = super::swift_utils::parse_currency(&amount_part[0..3])?;
+        let amount_str = &amount_part[3..];
+        if amount_str.len() > 15
+            || !amount_str.contains(',')
+            || amount_str.starts_with(',')
+            || !amount_str.chars().all(|c| c.is_ascii_digit() || c == ',')
+        {
+            return Err(ParseError::InvalidFormat {
+                message: format!(
+                    "Field 34C amount must be 15d with mandatory decimal comma, found '{}'",
+                    amount_str
+                ),
+            });
+        }
         // PCT is a percentage rate, not a currency: no currency decimals check
         let amount = if currency == "PCT" {
-            super::swift_utils::parse_amount(&amount_part[3..])?
+            super::swift_utils::parse_amount(amount_str)?
         } else {
-            super::swift_utils::parse_amount_with_currency(&amount_part[3..], &currency)?
+            super::swift_utils::parse_amount_with_currency(amount_str, &currency)?
         };
 
         // T14: sign must not be present when amount is zero
@@ -241,7 +259,12 @@ impl SwiftField for Field34C {
     fn to_swift_string(&self) -> String {
         let sign = if self.negative { "N" } else { "" };
         let amount_str = if self.currency == "PCT" {
-            self.amount.to_string().replace('.', ",")
+            let s = self.amount.to_string().replace('.', ",");
+            if s.contains(',') {
+                s
+            } else {
+                format!("{},", s)
+            }
         } else {
             super::swift_utils::format_swift_amount_for_currency(self.amount, &self.currency)
         };
@@ -272,9 +295,27 @@ mod tests_34c_mt300 {
         assert!(field.negative);
         assert_eq!(field.to_swift_string(), ":34C:COUN/NUSD50,25");
 
+        // PCT whole number must include mandatory decimal comma (T40/T43)
+        let pct_whole = Field34C::parse("EXEC/PCT5,").unwrap();
+        assert_eq!(pct_whole.to_swift_string(), ":34C:EXEC/PCT5,");
+        assert!(Field34C::parse("EXEC/PCT5,").is_ok());
+
+        // N-prefixed currencies (NOK, NZD, etc.)
+        let nzd = Field34C::parse("CHAR/NZD50,25").unwrap();
+        assert!(!nzd.negative);
+        assert_eq!(nzd.currency, "NZD");
+        assert_eq!(nzd.to_swift_string(), ":34C:CHAR/NZD50,25");
+
+        let neg_nzd = Field34C::parse("CHAR/NNZD50,25").unwrap();
+        assert!(neg_nzd.negative);
+        assert_eq!(neg_nzd.currency, "NZD");
+        assert_eq!(neg_nzd.to_swift_string(), ":34C:CHAR/NNZD50,25");
+
         // Invalid structures
         assert!(Field34C::parse("CHARGBP200,").is_err());
         assert!(Field34C::parse("CH/GBP200,").is_err());
         assert!(Field34C::parse("CHAR/NUSD0,00").is_err());
+        assert!(Field34C::parse("CHAR/USD-10,00").is_err());
+        assert!(Field34C::parse("CHAR/USD100").is_err());
     }
 }

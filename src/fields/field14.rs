@@ -35,41 +35,43 @@ impl SwiftField for Field14S {
     where
         Self: Sized,
     {
-        // Rate source: 3!a + 2n (5 characters)
-        if input.len() < 5 {
+        // Format: 3!a2n[/4!n/4!c]
+        let (rate_source_str, opt_part) = match input.split_once('/') {
+            Some((rs, rest)) => (rs, Some(rest)),
+            None => (input, None),
+        };
+
+        // Rate source: 3!a + 2n (4 or 5 characters: 3 uppercase letters + 1 or 2 digits)
+        if rate_source_str.len() < 4 || rate_source_str.len() > 5 {
             return Err(ParseError::InvalidFormat {
                 message: format!(
-                    "Field 14S rate source must be 3!a2n (5 characters), found {}",
-                    input.len()
+                    "Field 14S rate source must be 3!a2n (4 or 5 characters), found {}",
+                    rate_source_str.len()
                 ),
             });
         }
 
-        let rate_source = input[0..5].to_string();
-        if !rate_source[0..3].chars().all(|c| c.is_ascii_uppercase())
-            || !rate_source[3..5].chars().all(|c| c.is_ascii_digit())
+        if !rate_source_str[0..3]
+            .chars()
+            .all(|c| c.is_ascii_uppercase())
+            || !rate_source_str[3..].chars().all(|c| c.is_ascii_digit())
         {
             return Err(ParseError::InvalidFormat {
-                message: "Field 14S rate source must be 3!a2n (3 uppercase letters + 2 digits)"
+                message: "Field 14S rate source must be 3!a2n (3 uppercase letters + 1-2 digits)"
                     .to_string(),
             });
         }
+        let rate_source = rate_source_str.to_string();
 
         let mut time = None;
         let mut location = None;
 
-        // Optional /4!n/4!c time and location
-        let rest = &input[5..];
-        if !rest.is_empty() {
-            if !rest.starts_with('/') {
+        // Optional /4!n/4!c time and location (both required when '/' is present)
+        if let Some(rest) = opt_part {
+            let parts: Vec<&str> = rest.split('/').collect();
+            if parts.len() != 2 {
                 return Err(ParseError::InvalidFormat {
-                    message: "Field 14S optional time/location must start with '/'".to_string(),
-                });
-            }
-            let parts: Vec<&str> = rest[1..].split('/').collect();
-            if parts.is_empty() || parts.len() > 2 {
-                return Err(ParseError::InvalidFormat {
-                    message: "Field 14S must be 3!a2n[/4!n/4!c]".to_string(),
+                    message: "Field 14S optional part must be /4!n/4!c".to_string(),
                 });
             }
 
@@ -89,11 +91,17 @@ impl SwiftField for Field14S {
             }
             time = Some(t);
 
-            // Second part: location 4!c
-            if parts.len() == 2 {
-                let loc = parse_exact_length(parts[1], 4, "Field 14S location")?;
-                location = Some(loc);
+            // Second part: location 4!c (4 uppercase alphanumeric characters)
+            let loc = parse_exact_length(parts[1], 4, "Field 14S location")?;
+            if !loc
+                .chars()
+                .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+            {
+                return Err(ParseError::InvalidFormat {
+                    message: "Field 14S location must be 4!c (uppercase alphanumeric)".to_string(),
+                });
             }
+            location = Some(loc);
         }
 
         Ok(Field14S {
@@ -192,6 +200,11 @@ mod tests {
         assert_eq!(field.rate_source, "EMT00");
         assert!(field.time.is_none());
 
+        // 2n allows 1 digit as well as 2 digits
+        let field = Field14S::parse("GBP3").unwrap();
+        assert_eq!(field.rate_source, "GBP3");
+        assert_eq!(field.to_swift_string(), ":14S:GBP3");
+
         let field = Field14S::parse("GBP03/1614/LDN2").unwrap();
         assert_eq!(field.rate_source, "GBP03");
         assert_eq!(field.time.as_deref(), Some("1614"));
@@ -201,7 +214,7 @@ mod tests {
     #[test]
     fn test_field14s_parse_invalid() {
         // Wrong length
-        assert!(Field14S::parse("EMT0").is_err());
+        assert!(Field14S::parse("EMT").is_err());
         assert!(Field14S::parse("EMT001").is_err());
 
         // Wrong pattern
@@ -211,9 +224,15 @@ mod tests {
         // Missing slash for optional part
         assert!(Field14S::parse("EMT001614").is_err());
 
+        // Time without location is not allowed by [/4!n/4!c]
+        assert!(Field14S::parse("EMT00/1614").is_err());
+
         // Invalid time
-        assert!(Field14S::parse("EMT00/2400").is_err());
-        assert!(Field14S::parse("EMT00/1670").is_err());
+        assert!(Field14S::parse("EMT00/2400/LDN2").is_err());
+        assert!(Field14S::parse("EMT00/1670/LDN2").is_err());
+
+        // Invalid location charset
+        assert!(Field14S::parse("EMT00/1614/ldn2").is_err());
 
         // Too many parts
         assert!(Field14S::parse("EMT00/1614/LDN2/X").is_err());

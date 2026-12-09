@@ -1160,12 +1160,98 @@ impl MT300 {
         None
     }
 
+    /// T22: Field 22C four-digit reference code must match the code derived
+    /// from field 36 exchange rate.
+    fn validate_t22_common_reference_rate(&self) -> Option<SwiftValidationError> {
+        let rate_str = format!("{}", self.field_36.rate).replace('.', ",");
+        if !self.field_22c.verify_rate_code(&rate_str) {
+            return Some(SwiftValidationError::business_error(
+                "T22",
+                "22C",
+                vec!["36".to_string()],
+                "Field 22C reference code does not match the code derived from field 36 exchange rate",
+                "The four-digit number in field 22C must consist of the rightmost non-zero digit of field 36, preceded by the three digits to the left of it (T22)",
+            ));
+        }
+        None
+    }
+
+    /// T49: In sequence C field 72, code must not be UTI, PUTI, USI or PUSI.
+    fn validate_t49_field72_codes(&self) -> Option<SwiftValidationError> {
+        let field_72 = self.sequence_c.as_ref()?.field_72.as_ref()?;
+        for line in &field_72.information {
+            for code in ["/UTI/", "/PUTI/", "/USI/", "/PUSI/"] {
+                if line.starts_with(code) {
+                    return Some(SwiftValidationError::business_error(
+                        "T49",
+                        "72",
+                        vec![],
+                        &format!("Field 72 must not use code {}", code),
+                        "In sequence C field 72, code must not be UTI, PUTI, USI or PUSI (T49)",
+                    ));
+                }
+            }
+        }
+        None
+    }
+
+    /// T70: In sequence C field 72, code must not be FIX, SETC, SRCE or VALD.
+    fn validate_t70_field72_codes(&self) -> Option<SwiftValidationError> {
+        let field_72 = self.sequence_c.as_ref()?.field_72.as_ref()?;
+        for line in &field_72.information {
+            for code in ["/FIX/", "/SETC/", "/SRCE/", "/VALD/"] {
+                if line.starts_with(code) {
+                    return Some(SwiftValidationError::business_error(
+                        "T70",
+                        "72",
+                        vec![],
+                        &format!("Field 72 must not use code {}", code),
+                        "In sequence C field 72, code must not be FIX, SETC, SRCE or VALD (T70)",
+                    ));
+                }
+            }
+        }
+        None
+    }
+
+    /// C08: Commodity codes XAU, XAG, XPD, XPT are not allowed in MT300
+    /// currency/amount fields (32B, 33B, 71F, Seq D 32B).
+    fn validate_c08_non_commodity_currencies(&self) -> Option<SwiftValidationError> {
+        const FORBIDDEN: [&str; 4] = ["XAU", "XAG", "XPD", "XPT"];
+        let mut checks: Vec<(&str, &str)> = vec![
+            ("32B", &self.subsequence_b1.field_32b.currency),
+            ("33B", &self.subsequence_b2.field_33b.currency),
+        ];
+        if let Some(ref seq_c) = self.sequence_c
+            && let Some(ref f71f) = seq_c.field_71f
+        {
+            checks.push(("71F", &f71f.currency));
+        }
+        if let Some(ref seq_d) = self.sequence_d {
+            for s in &seq_d.settlements {
+                checks.push(("32B", &s.field_32b.currency));
+            }
+        }
+        for (tag, ccy) in checks {
+            if FORBIDDEN.contains(&ccy) {
+                return Some(SwiftValidationError::business_error(
+                    "C08",
+                    tag,
+                    vec![],
+                    &format!("Commodity currency code {} is not allowed in MT300", ccy),
+                    "The codes XAU, XAG, XPD and XPT are not allowed in MT300 currency fields (C08)",
+                ));
+            }
+        }
+        None
+    }
+
     /// Main validation method - validates all network rules
     /// Returns array of validation errors, respects stop_on_first_error flag
     pub fn validate_network_rules(&self, stop_on_first_error: bool) -> Vec<SwiftValidationError> {
         let mut all_errors = Vec::new();
 
-        let checks: [fn(&MT300) -> Option<SwiftValidationError>; 11] = [
+        let checks: [fn(&MT300) -> Option<SwiftValidationError>; 15] = [
             MT300::validate_c1_related_reference,
             MT300::validate_c2_broker_scope,
             MT300::validate_c3_split_settlement,
@@ -1177,6 +1263,10 @@ impl MT300 {
             MT300::validate_c9_digital_token,
             MT300::validate_t10_rate_sources,
             MT300::validate_d96_settlement_count,
+            MT300::validate_t22_common_reference_rate,
+            MT300::validate_t49_field72_codes,
+            MT300::validate_t70_field72_codes,
+            MT300::validate_c08_non_commodity_currencies,
         ];
 
         for check in checks {
@@ -1967,5 +2057,175 @@ mod tests {
         assert!(!json.contains("\"mt_type\""));
         let back: MT300 = serde_json::from_str(&json).unwrap();
         assert_eq!(mt300, back);
+    }
+
+    #[test]
+    fn test_t22_t49_t70_c08_network_rules() {
+        // T22: 22C rate code mismatch against field 36
+        let block4 = EXAMPLE_1A_SPOT.replace(":22C:ANYBBB4475SAVEZZ", ":22C:ANYBBB9999SAVEZZ");
+        let mt300 = MT300::parse_from_block4(&block4).unwrap();
+        assert!(
+            mt300
+                .validate_network_rules(false)
+                .iter()
+                .any(|e| e.code() == "T22")
+        );
+
+        // T49: forbidden /UTI/ code in sequence C field 72
+        let block4 =
+            EXAMPLE_3_BROKER.replace(":71F:GBP200,\r\n", ":71F:GBP200,\r\n:72:/UTI/12345\r\n");
+        let mt300 = MT300::parse_from_block4(&block4).unwrap();
+        assert!(
+            mt300
+                .validate_network_rules(false)
+                .iter()
+                .any(|e| e.code() == "T49")
+        );
+
+        // T70: forbidden /FIX/ code in sequence C field 72
+        let block4 =
+            EXAMPLE_3_BROKER.replace(":71F:GBP200,\r\n", ":71F:GBP200,\r\n:72:/FIX/SOURCE\r\n");
+        let mt300 = MT300::parse_from_block4(&block4).unwrap();
+        assert!(
+            mt300
+                .validate_network_rules(false)
+                .iter()
+                .any(|e| e.code() == "T70")
+        );
+
+        // C08: commodity currency XAU forbidden in 32B
+        let mut mt300 = MT300::parse_from_block4(EXAMPLE_1A_SPOT).unwrap();
+        mt300.subsequence_b1.field_32b.currency = "XAU".to_string();
+        assert!(
+            mt300
+                .validate_network_rules(false)
+                .iter()
+                .any(|e| e.code() == "C08")
+        );
+    }
+
+    #[test]
+    fn test_mega_mt300_all_sequences_and_edge_cases() {
+        let mega = concat!(
+            ":15A:\r\n",
+            ":20:MEGA300REF1\r\n",
+            ":21:ORIGREF123\r\n",
+            ":22A:AMND\r\n",
+            ":94A:BROK\r\n",
+            ":22C:ANYBBB4475SAVEZZ\r\n",
+            ":17T:N\r\n",
+            ":17U:Y\r\n",
+            ":17I:Y\r\n",
+            ":82A:SAVECHZZ\r\n",
+            ":87A:ANYBDEBB\r\n",
+            ":83J:/SVBY/PTYA\r\n",
+            "/NAME/FUND ONE\r\n",
+            ":77H:ISDA/20200101//2020\r\n",
+            ":77D:ADDITIONAL TERMS LINE 1\r\n",
+            ":14C:1998\r\n",
+            ":17F:Y\r\n",
+            ":17O:Y\r\n",
+            ":32E:USD\r\n",
+            ":30U:20260715\r\n",
+            ":14S:GBP3\r\n",
+            ":14S:GBP03/1614/LDN2\r\n",
+            ":26K:ISDA\r\n",
+            ":14E:CLSSESSION1\r\n",
+            ":15B:\r\n",
+            ":30T:20260701\r\n",
+            ":30V:20260717\r\n",
+            ":36:1,4475\r\n",
+            ":39M:US\r\n",
+            ":35C:4H95J0R2X/BITCOIN\r\n",
+            ":32B:XXX100000,00\r\n",
+            ":53A:SAVECHZZ\r\n",
+            ":56A:INTRGB2L\r\n",
+            ":57A:ACORGB22\r\n",
+            ":33B:USD144750,00\r\n",
+            ":53J:/ABIC/ANYBDEBB/NAME/ANY BANK\r\n",
+            ":56J:/NAME/INTERMEDIARY BANK\r\n",
+            ":57A:/3458245-223\r\n",
+            "AGTBUS33\r\n",
+            ":58A:BENEUS33\r\n",
+            ":15C:\r\n",
+            ":29A:/NAME/JOHN DOE\r\n",
+            ":24D:BROK/VOICE\r\n",
+            ":84B:/12345\r\n",
+            "ZURICH\r\n",
+            ":85D:ANY BANK BERLIN\r\n",
+            ":88J:/ABIC/HBUTHKHH/NAME/HARLOW BUTLER\r\n",
+            ":71F:GBP200,\r\n",
+            ":26H:CPTYREF123\r\n",
+            ":21G:BROKREF456\r\n",
+            ":72:/TIME/1430\r\n",
+            ":15D:\r\n",
+            ":17A:N\r\n",
+            ":32B:USD100000,00\r\n",
+            ":53A:BOFMCAM2\r\n",
+            ":56D:INTER BANK\r\n",
+            ":57A:NOSCCATTMTL\r\n",
+            ":58D:BENEFICIARY BANK\r\n",
+            ":17A:N\r\n",
+            ":32B:USD44750,00\r\n",
+            ":57J:/SSIS/\r\n",
+            ":16A:2\r\n",
+            ":15E:\r\n",
+            ":22L:CFTC\r\n",
+            ":91A:REPGUS33\r\n",
+            ":22M:549300MRK1\r\n",
+            ":22N:8YCMW4Q668\r\n",
+            ":22P:BGXS5YCH73QSCWDVEF\r\n",
+            ":22R:0Y05MIXR10\r\n",
+            ":81A:CCPGUS33\r\n",
+            ":89J:/NAME/CLEARING BROKER J\r\n",
+            ":96A:EXCPUS33\r\n",
+            ":22S:P/BROKER123\r\n",
+            ":22S:C/CLIENT456\r\n",
+            ":22T:CCPPRODUCT1\r\n",
+            ":17E:Y\r\n",
+            ":22U:FXNDFO\r\n",
+            ":35B:ISIN US0378331005\r\n",
+            "FX NDF INSTRUMENT\r\n",
+            ":17H:U\r\n",
+            ":17P:F\r\n",
+            ":22V:XNYS\r\n",
+            ":98D:20260701103215,12/N0530\r\n",
+            ":17W:Y\r\n",
+            ":22W:SWAPLINK123\r\n",
+            ":17Y:F\r\n",
+            ":17Z:Y\r\n",
+            ":22Q:PORTFOLIO1\r\n",
+            ":17L:N\r\n",
+            ":17M:C\r\n",
+            ":17Q:N\r\n",
+            ":17S:N\r\n",
+            ":17X:N\r\n",
+            ":98G:20260701103500,5/01\r\n",
+            ":98H:103600,123\r\n",
+            ":34C:CHAR/NOK200,00\r\n",
+            ":34C:EXEC/NPCT5,\r\n",
+            ":77A:/CFTC/Additional info\r\n",
+            ":15F:\r\n",
+            ":21H:ROLL/789\r\n",
+            ":21F:LIABILITY1\r\n",
+            ":30F:20260720\r\n",
+            ":32H:NOK1234,56\r\n",
+            ":33E:USD500000,\r\n",
+        );
+
+        let parsed = MT300::parse_from_block4(mega).unwrap();
+        assert!(parsed.validate_network_rules(false).is_empty());
+
+        // Round-trip MT string
+        let serialized = parsed.to_mt_string();
+        let reparsed = MT300::parse_from_block4(&serialized).unwrap();
+        assert_eq!(parsed, reparsed);
+
+        // Round-trip JSON (verifies 88J vs 89J do not collide!)
+        let json = serde_json::to_string(&parsed).unwrap();
+        assert!(json.contains("\"88J\""));
+        assert!(json.contains("\"89J\""));
+        let from_json: MT300 = serde_json::from_str(&json).unwrap();
+        assert_eq!(parsed, from_json);
     }
 }

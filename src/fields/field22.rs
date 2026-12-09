@@ -469,11 +469,12 @@ impl SwiftField for Field22U {
     where
         Self: Sized,
     {
-        const CODES: [&str; 4] = ["FXFORW", "FXNDFO", "FXSPOT", "FXSWAP"];
-        if !CODES.contains(&input) {
+        // Format: 6a (1 to 6 uppercase alphabetic characters).
+        // MRG lists FXFORW, FXNDFO, FXSPOT, FXSWAP as codes that *may* be used (no T36).
+        if input.is_empty() || input.len() > 6 || !input.chars().all(|c| c.is_ascii_uppercase()) {
             return Err(ParseError::InvalidFormat {
                 message: format!(
-                    "Field 22U must be one of FXFORW, FXNDFO, FXSPOT, FXSWAP, found '{}'",
+                    "Field 22U must be 6a (1 to 6 uppercase letters), found '{}'",
                     input
                 ),
             });
@@ -668,8 +669,12 @@ mod tests {
         assert!(Field22U::parse("FXSWAP").is_ok());
         assert!(Field22U::parse("FXFORW").is_ok());
         assert!(Field22U::parse("FXNDFO").is_ok());
-        assert!(Field22U::parse("FXNDF").is_err());
-        assert!(Field22U::parse("IRSWAP").is_err());
+        // 6a allows other uppercase alphabetic codes up to 6 chars (MRG: "may be used")
+        assert!(Field22U::parse("FXNDF").is_ok());
+        assert!(Field22U::parse("IRSWAP").is_ok());
+        assert!(Field22U::parse("").is_err());
+        assert!(Field22U::parse("TOOLONG").is_err());
+        assert!(Field22U::parse("FX1234").is_err());
     }
 
     #[test]

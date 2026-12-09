@@ -471,7 +471,10 @@ impl SwiftField for Field53DeliveryAgentAJ {
             Some("J") => Ok(Field53DeliveryAgentAJ::J(
                 super::field_party_j::PartyJIdentification::parse(value)?,
             )),
-            _ => Self::parse(value),
+            None => Self::parse(value),
+            Some(v) => Err(ParseError::InvalidFormat {
+                message: format!("Field 53a (AJ) does not allow option '{}'", v),
+            }),
         }
     }
 
@@ -522,12 +525,12 @@ impl SwiftField for Field53DeliveryAgentADJ {
             return Ok(Field53DeliveryAgentADJ::A(field));
         }
 
-        if let Ok(field) = Field53D::parse(input) {
-            return Ok(Field53DeliveryAgentADJ::D(field));
-        }
-
         if let Ok(field) = super::field_party_j::PartyJIdentification::parse(input) {
             return Ok(Field53DeliveryAgentADJ::J(field));
+        }
+
+        if let Ok(field) = Field53D::parse(input) {
+            return Ok(Field53DeliveryAgentADJ::D(field));
         }
 
         Err(ParseError::InvalidFormat {
@@ -549,7 +552,10 @@ impl SwiftField for Field53DeliveryAgentADJ {
             Some("J") => Ok(Field53DeliveryAgentADJ::J(
                 super::field_party_j::PartyJIdentification::parse(value)?,
             )),
-            _ => Self::parse(value),
+            None => Self::parse(value),
+            Some(v) => Err(ParseError::InvalidFormat {
+                message: format!("Field 53a (ADJ) does not allow option '{}'", v),
+            }),
         }
     }
 

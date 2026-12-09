@@ -9,7 +9,7 @@ fn parse_indicator(input: &str, tag: &str, allowed: &[char]) -> crate::Result<ch
             message: format!("Field {} must be a single character (1!a)", tag),
         });
     }
-    let c = input.chars().next().unwrap().to_ascii_uppercase();
+    let c = input.chars().next().unwrap();
     if !allowed.contains(&c) {
         return Err(ParseError::InvalidFormat {
             message: format!(

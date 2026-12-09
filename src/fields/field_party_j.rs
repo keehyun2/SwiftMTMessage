@@ -10,14 +10,16 @@ pub const PARTY_J_CODES: &[&str] = &[
     "ADD2", // Second line of the address
     "CITY", // City, possibly followed by state and country
     "CLRC", // Clearing code
-    "GBSC", // UK domestic sort code (84a/85a only)
+    "GBSC", // UK domestic sort code (84a/85a/88a/Seq D only)
     "LEIC", // Legal Entity Identifier
     "NAME", // Party's name
+    "NETS", // Netted settlement (Seq D 53J/56J/57J standalone /NETS/)
     "NOSI", // Non-standard settlement instruction code (57a)
+    "SSIS", // Standing settlement instructions (Seq D 53J/56J/57J standalone /SSIS/)
     "SVBY", // Fund or beneficiary servicing party (83a only)
     "TXID", // Tax identification code
-    "USCH", // CHIPS UID (84a/85a only)
-    "USFW", // FedWire Routing Number (84a/85a only)
+    "USCH", // CHIPS UID (84a/85a/88a/Seq D only)
+    "USFW", // FedWire Routing Number (84a/85a/88a/Seq D only)
 ];
 
 /// **Option J Party Identification** (shared by party fields)
@@ -69,7 +71,7 @@ impl PartyJIdentification {
         let pos = joined.find(&marker)?;
         let rest = &joined[pos + marker.len()..];
         let end = rest.find('/').unwrap_or(rest.len());
-        Some(rest[..end].to_string())
+        Some(rest[..end].trim_end_matches(['\r', '\n']).to_string())
     }
 }
 
@@ -101,20 +103,19 @@ impl SwiftField for PartyJIdentification {
             lines: lines.iter().map(|l| l.to_string()).collect(),
         };
 
-        // T78: validate that all code tokens (segments in code position,
-        // i.e. odd segments of the slash-delimited identification) are from
-        // the known code list.
         let joined = field.lines.join("\n");
+        if !joined.starts_with('/') {
+            return Err(ParseError::InvalidFormat {
+                message: "Option J party identification must start with '/' (T78)".to_string(),
+            });
+        }
+
+        // T78: validate that code tokens (odd segments of the slash-delimited
+        // identification) are from the known code list.
         let segments: Vec<&str> = joined.split('/').collect();
         for (idx, seg) in segments.iter().enumerate() {
             // Codes sit at odd indices: (empty)/(CODE)/(value)/(CODE)/...
-            if idx % 2 == 1
-                && seg.len() == 4
-                && seg
-                    .chars()
-                    .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
-                && !PARTY_J_CODES.contains(seg)
-            {
+            if idx % 2 == 1 && !PARTY_J_CODES.contains(seg) {
                 return Err(ParseError::InvalidFormat {
                     message: format!(
                         "Unknown code '{}' in option J party identification (T78)",
@@ -187,6 +188,18 @@ mod tests {
 
         let field = PartyJIdentification::parse("/NOSI/NDFS").unwrap();
         assert_eq!(field.codes(), vec!["NOSI"]);
+
+        // Sequence D standalone /NETS/ and /SSIS/
+        let field = PartyJIdentification::parse("/NETS/").unwrap();
+        assert_eq!(field.codes(), vec!["NETS"]);
+        let field = PartyJIdentification::parse("/SSIS/").unwrap();
+        assert_eq!(field.codes(), vec!["SSIS"]);
+
+        // Multi-line SVBY / NOSI followed by another code on next line
+        let field = PartyJIdentification::parse("/SVBY/PTYA\n/NAME/FUND ONE").unwrap();
+        assert_eq!(field.value_for("SVBY").as_deref(), Some("PTYA"));
+        let field = PartyJIdentification::parse("/NOSI/NONE\n/NAME/BANK").unwrap();
+        assert_eq!(field.value_for("NOSI").as_deref(), Some("NONE"));
     }
 
     #[test]
@@ -194,8 +207,10 @@ mod tests {
         // T79: ABIC alone is not allowed
         assert!(PartyJIdentification::parse("/ABIC/BANAUS33XXX").is_err());
 
-        // T78: unknown code
+        // T78: must start with '/', unknown codes (any length) rejected
+        assert!(PartyJIdentification::parse("GARBAGE/NAME/BANK").is_err());
         assert!(PartyJIdentification::parse("/XXXX/BANK").is_err());
+        assert!(PartyJIdentification::parse("/AB/VAL/NAME/BANK").is_err());
 
         // D26: bad SVBY value
         assert!(PartyJIdentification::parse("/SVBY/PTYC").is_err());

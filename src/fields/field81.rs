@@ -88,10 +88,10 @@ impl SwiftField for Field81D {
         }
 
         let name_lines: Vec<&str> = text.lines().collect();
-        if name_lines.len() > 4 {
+        if name_lines.is_empty() || name_lines.len() > 4 {
             return Err(ParseError::InvalidFormat {
                 message: format!(
-                    "Field 81D name and address allows a maximum of 4 lines, found {}",
+                    "Field 81D name and address requires 1 to 4 lines, found {}",
                     name_lines.len()
                 ),
             });
@@ -154,12 +154,12 @@ impl SwiftField for Field81CCP {
             return Ok(Field81CCP::A(field));
         }
 
-        if let Ok(field) = Field81D::parse(input) {
-            return Ok(Field81CCP::D(field));
-        }
-
         if let Ok(field) = PartyJIdentification::parse(input) {
             return Ok(Field81CCP::J(field));
+        }
+
+        if let Ok(field) = Field81D::parse(input) {
+            return Ok(Field81CCP::D(field));
         }
 
         Err(ParseError::InvalidFormat {
@@ -179,7 +179,10 @@ impl SwiftField for Field81CCP {
             Some("A") => Ok(Field81CCP::A(Field81A::parse(value)?)),
             Some("D") => Ok(Field81CCP::D(Field81D::parse(value)?)),
             Some("J") => Ok(Field81CCP::J(PartyJIdentification::parse(value)?)),
-            _ => Self::parse(value),
+            None => Self::parse(value),
+            Some(v) => Err(ParseError::InvalidFormat {
+                message: format!("Field 81a does not allow option '{}'", v),
+            }),
         }
     }
 

@@ -435,7 +435,10 @@ impl SwiftField for Field56IntermediaryAJ {
             Some("J") => Ok(Field56IntermediaryAJ::J(
                 super::field_party_j::PartyJIdentification::parse(value)?,
             )),
-            _ => Self::parse(value),
+            None => Self::parse(value),
+            Some(v) => Err(ParseError::InvalidFormat {
+                message: format!("Field 56a (AJ) does not allow option '{}'", v),
+            }),
         }
     }
 
@@ -486,12 +489,12 @@ impl SwiftField for Field56IntermediaryADJ {
             return Ok(Field56IntermediaryADJ::A(field));
         }
 
-        if let Ok(field) = Field56D::parse(input) {
-            return Ok(Field56IntermediaryADJ::D(field));
-        }
-
         if let Ok(field) = super::field_party_j::PartyJIdentification::parse(input) {
             return Ok(Field56IntermediaryADJ::J(field));
+        }
+
+        if let Ok(field) = Field56D::parse(input) {
+            return Ok(Field56IntermediaryADJ::D(field));
         }
 
         Err(ParseError::InvalidFormat {
@@ -513,7 +516,10 @@ impl SwiftField for Field56IntermediaryADJ {
             Some("J") => Ok(Field56IntermediaryADJ::J(
                 super::field_party_j::PartyJIdentification::parse(value)?,
             )),
-            _ => Self::parse(value),
+            None => Self::parse(value),
+            Some(v) => Err(ParseError::InvalidFormat {
+                message: format!("Field 56a (ADJ) does not allow option '{}'", v),
+            }),
         }
     }
 

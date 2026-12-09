@@ -88,15 +88,18 @@ fn parse_timestamp_tail(
     let mut utc_offset = None;
     let mut rest = input;
 
-    if rest.starts_with(',') {
-        let dec_part = &rest[1..];
-        if dec_part.len() < 3 || !dec_part[0..3].chars().all(|c| c.is_ascii_digit()) {
+    if let Some(after_comma) = rest.strip_prefix(',') {
+        let digit_count = after_comma
+            .bytes()
+            .take_while(|b| b.is_ascii_digit())
+            .count();
+        if !(1..=3).contains(&digit_count) {
             return Err(ParseError::InvalidFormat {
-                message: format!("{} decimals must be ,3n", field_name),
+                message: format!("{} decimals must be ,3n (1 to 3 digits)", field_name),
             });
         }
-        decimals = Some(dec_part[0..3].to_string());
-        rest = &dec_part[3..];
+        decimals = Some(after_comma[..digit_count].to_string());
+        rest = &after_comma[digit_count..];
     }
 
     if let Some(offset_part) = rest.strip_prefix('/') {
@@ -110,6 +113,26 @@ fn parse_timestamp_tail(
         {
             return Err(ParseError::InvalidFormat {
                 message: format!("{} UTC indicator must be [N]2!n[2!n] (T39)", field_name),
+            });
+        }
+        // T39: UTC Indicator must be a valid time expressed as HH[MM]
+        let hh: u32 = digits_part[0..2]
+            .parse()
+            .map_err(|_| ParseError::InvalidFormat {
+                message: format!("{} UTC indicator must be valid HH[MM] (T39)", field_name),
+            })?;
+        let mm: u32 = if digits_part.len() == 4 {
+            digits_part[2..4]
+                .parse()
+                .map_err(|_| ParseError::InvalidFormat {
+                    message: format!("{} UTC indicator must be valid HH[MM] (T39)", field_name),
+                })?
+        } else {
+            0
+        };
+        if hh > 23 || mm > 59 {
+            return Err(ParseError::InvalidFormat {
+                message: format!("{} UTC indicator must be valid HH[MM] (T39)", field_name),
             });
         }
         // T14: sign must not be used when UTC indicator is all zeroes
@@ -342,6 +365,15 @@ mod tests {
         assert_eq!(field.timestamp.utc_offset.as_deref(), Some("N0530"));
         assert_eq!(field.to_swift_string(), ":98D:20161121103215,123/N0530");
 
+        // Decimals ,3n allows 1, 2, or 3 digits
+        let field = Field98D::parse("20161121103215,1").unwrap();
+        assert_eq!(field.timestamp.decimals.as_deref(), Some("1"));
+        assert_eq!(field.to_swift_string(), ":98D:20161121103215,1");
+
+        let field = Field98D::parse("20161121103215,12/N05").unwrap();
+        assert_eq!(field.timestamp.decimals.as_deref(), Some("12"));
+        assert_eq!(field.timestamp.utc_offset.as_deref(), Some("N05"));
+
         // UTC offset without sign
         let field = Field98D::parse("20161121103215/0530").unwrap();
         assert_eq!(field.timestamp.utc_offset.as_deref(), Some("0530"));
@@ -359,15 +391,18 @@ mod tests {
         assert!(Field98D::parse("20161121243215").is_err());
         assert!(Field98D::parse("2016112110326").is_err());
 
-        // Bad decimals
-        assert!(Field98D::parse("20161121103215,12").is_err());
+        // Bad decimals (0 digits or >3 digits)
+        assert!(Field98D::parse("20161121103215,").is_err());
+        assert!(Field98D::parse("20161121103215,1234").is_err());
 
         // T14: sign with zero offset
         assert!(Field98D::parse("20161121103215/N0000").is_err());
         assert!(Field98D::parse("20161121103215/N00").is_err());
 
-        // Bad UTC indicator
+        // Bad UTC indicator (length & T39 HH/MM bounds)
         assert!(Field98D::parse("20161121103215/N053").is_err());
+        assert!(Field98D::parse("20161121103215/2400").is_err());
+        assert!(Field98D::parse("20161121103215/0560").is_err());
     }
 
     #[test]

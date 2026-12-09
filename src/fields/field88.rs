@@ -80,10 +80,10 @@ macro_rules! party_ad_structs {
                 }
 
                 let name_lines: Vec<&str> = text.lines().collect();
-                if name_lines.len() > 4 {
+                if name_lines.is_empty() || name_lines.len() > 4 {
                     return Err(ParseError::InvalidFormat {
                         message: format!(
-                            concat!("Field ", $name, " name and address allows a maximum of 4 lines, found {}"),
+                            concat!("Field ", $tag_d, " name and address requires 1 to 4 lines, found {}"),
                             name_lines.len()
                         ),
                     });
@@ -155,12 +155,12 @@ impl SwiftField for Field88Broker {
             return Ok(Field88Broker::A(field));
         }
 
-        if let Ok(field) = Field88D::parse(input) {
-            return Ok(Field88Broker::D(field));
-        }
-
         if let Ok(field) = PartyJIdentification::parse(input) {
             return Ok(Field88Broker::J(field));
+        }
+
+        if let Ok(field) = Field88D::parse(input) {
+            return Ok(Field88Broker::D(field));
         }
 
         Err(ParseError::InvalidFormat {
@@ -180,7 +180,10 @@ impl SwiftField for Field88Broker {
             Some("A") => Ok(Field88Broker::A(Field88A::parse(value)?)),
             Some("D") => Ok(Field88Broker::D(Field88D::parse(value)?)),
             Some("J") => Ok(Field88Broker::J(PartyJIdentification::parse(value)?)),
-            _ => Self::parse(value),
+            None => Self::parse(value),
+            Some(v) => Err(ParseError::InvalidFormat {
+                message: format!("Field 88a does not allow option '{}'", v),
+            }),
         }
     }
 

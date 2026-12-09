@@ -797,9 +797,16 @@ impl SwiftField for Field32H {
     where
         Self: Sized,
     {
-        let (negative, rest) = match input.strip_prefix('N') {
-            Some(rest) => (true, rest),
-            None => (false, input),
+        let has_negative_sign = input.len() >= 5
+            && input.starts_with('N')
+            && input.as_bytes()[1..4]
+                .iter()
+                .all(|b| b.is_ascii_uppercase())
+            && input.as_bytes()[4].is_ascii_digit();
+        let (negative, rest) = if has_negative_sign {
+            (true, &input[1..])
+        } else {
+            (false, input)
         };
 
         if rest.len() < 4 {
@@ -813,6 +820,18 @@ impl SwiftField for Field32H {
 
         let currency = super::swift_utils::parse_currency_non_commodity(&rest[0..3])?;
         let amount_str = &rest[3..];
+        if amount_str.len() > 15
+            || !amount_str.contains(',')
+            || amount_str.starts_with(',')
+            || !amount_str.chars().all(|c| c.is_ascii_digit() || c == ',')
+        {
+            return Err(ParseError::InvalidFormat {
+                message: format!(
+                    "Field 32H amount must be 15d with mandatory decimal comma, found '{}'",
+                    amount_str
+                ),
+            });
+        }
         let amount = super::swift_utils::parse_amount_with_currency(amount_str, &currency)?;
 
         // T14: sign must not be present when amount is zero
@@ -868,6 +887,22 @@ mod tests_32_mt300 {
         // T14: sign on zero amount
         assert!(Field32H::parse("NUSD0,00").is_err());
         assert!(Field32H::parse("USD0,00").is_ok());
+
+        // N-prefixed currencies (NOK, NZD, etc.) must not be stripped as negative sign
+        let nok = Field32H::parse("NOK1234,56").unwrap();
+        assert!(!nok.negative);
+        assert_eq!(nok.currency, "NOK");
+        assert_eq!(nok.to_swift_string(), ":32H:NOK1234,56");
+
+        let neg_nok = Field32H::parse("NNOK1234,56").unwrap();
+        assert!(neg_nok.negative);
+        assert_eq!(neg_nok.currency, "NOK");
+        assert_eq!(neg_nok.to_swift_string(), ":32H:NNOK1234,56");
+
+        // Negative f64 sign or missing comma or >15 chars must fail
+        assert!(Field32H::parse("USD-100,00").is_err());
+        assert!(Field32H::parse("USD100").is_err());
+        assert!(Field32H::parse("USD12345678901234,5").is_err());
 
         // Commodity currency not allowed
         assert!(Field32H::parse("NXAU1234,56").is_err());

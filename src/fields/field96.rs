@@ -84,13 +84,13 @@ macro_rules! party_ad_structs {
                 }
 
                 let name_lines: Vec<&str> = text.lines().collect();
-                if name_lines.len() > 4 {
+                if name_lines.is_empty() || name_lines.len() > 4 {
                     return Err(ParseError::InvalidFormat {
                         message: format!(
                             concat!(
                                 "Field ",
-                                $name,
-                                " name and address allows a maximum of 4 lines, found {}"
+                                $tag_d,
+                                " name and address requires 1 to 4 lines, found {}"
                             ),
                             name_lines.len()
                         ),
@@ -159,12 +159,12 @@ impl SwiftField for Field96ClearingException {
             return Ok(Field96ClearingException::A(field));
         }
 
-        if let Ok(field) = Field96D::parse(input) {
-            return Ok(Field96ClearingException::D(field));
-        }
-
         if let Ok(field) = PartyJIdentification::parse(input) {
             return Ok(Field96ClearingException::J(field));
+        }
+
+        if let Ok(field) = Field96D::parse(input) {
+            return Ok(Field96ClearingException::D(field));
         }
 
         Err(ParseError::InvalidFormat {
@@ -186,7 +186,10 @@ impl SwiftField for Field96ClearingException {
             Some("J") => Ok(Field96ClearingException::J(PartyJIdentification::parse(
                 value,
             )?)),
-            _ => Self::parse(value),
+            None => Self::parse(value),
+            Some(v) => Err(ParseError::InvalidFormat {
+                message: format!("Field 96a does not allow option '{}'", v),
+            }),
         }
     }
 

@@ -1,4 +1,4 @@
-use super::swift_utils::parse_max_length;
+use super::swift_utils::{parse_max_length, parse_swift_chars};
 use crate::errors::ParseError;
 use crate::traits::SwiftField;
 use serde::{Deserialize, Serialize};
@@ -45,11 +45,17 @@ impl SwiftField for Field24D {
         }
 
         let additional_information = match additional {
-            Some(info) => Some(parse_max_length(
-                info,
-                35,
-                "Field 24D additional information",
-            )?),
+            Some(info) => {
+                if info.is_empty() {
+                    return Err(ParseError::InvalidFormat {
+                        message: "Field 24D additional information after '/' cannot be empty"
+                            .to_string(),
+                    });
+                }
+                let info = parse_max_length(info, 35, "Field 24D additional information")?;
+                parse_swift_chars(&info, "Field 24D additional information")?;
+                Some(info)
+            }
             None => None,
         };
 
