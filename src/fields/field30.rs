@@ -1,4 +1,5 @@
 use super::swift_utils::parse_date_yymmdd;
+use crate::errors::ParseError;
 use crate::traits::SwiftField;
 use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
@@ -88,5 +89,178 @@ mod tests {
 
         // Non-numeric
         assert!(Field30::parse("24071a").is_err());
+    }
+}
+
+/// Shared parser for 8!n YYYYMMDD date fields (T50).
+fn parse_date_yyyymmdd_field(input: &str, field_name: &str) -> crate::Result<NaiveDate> {
+    super::swift_utils::parse_date_yyyymmdd(input).map_err(|e| ParseError::InvalidFormat {
+        message: format!("{}: {}", field_name, e),
+    })
+}
+
+fn format_date_yyyymmdd(date: &NaiveDate) -> String {
+    date.format("%Y%m%d").to_string()
+}
+
+/// **Field 30T: Trade Date**
+///
+/// Date the transaction was agreed between party A and party B (MT300
+/// sequence B).
+///
+/// **Format:** `8!n` (Date, YYYYMMDD - T50)
+///
+/// **Example:**
+/// ```text
+/// :30T:20160405
+/// ```
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "jsonschema", derive(schemars::JsonSchema))]
+pub struct Field30T {
+    /// Trade date (YYYYMMDD)
+    #[serde(with = "crate::fields::field32::date_string")]
+    #[cfg_attr(feature = "jsonschema", schemars(with = "String"))]
+    pub trade_date: NaiveDate,
+}
+
+impl SwiftField for Field30T {
+    fn parse(input: &str) -> crate::Result<Self>
+    where
+        Self: Sized,
+    {
+        let trade_date = parse_date_yyyymmdd_field(input, "Field 30T trade date")?;
+        Ok(Field30T { trade_date })
+    }
+
+    fn to_swift_string(&self) -> String {
+        format!(":30T:{}", format_date_yyyymmdd(&self.trade_date))
+    }
+}
+
+/// **Field 30U: Valuation Date**
+///
+/// Valuation date for a non-deliverable or cash-settled trade (MT300
+/// sequence A, rule C8).
+///
+/// **Format:** `8!n` (Date, YYYYMMDD - T50)
+///
+/// **Example:**
+/// ```text
+/// :30U:20170116
+/// ```
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "jsonschema", derive(schemars::JsonSchema))]
+pub struct Field30U {
+    /// Valuation date (YYYYMMDD)
+    #[serde(with = "crate::fields::field32::date_string")]
+    #[cfg_attr(feature = "jsonschema", schemars(with = "String"))]
+    pub valuation_date: NaiveDate,
+}
+
+impl SwiftField for Field30U {
+    fn parse(input: &str) -> crate::Result<Self>
+    where
+        Self: Sized,
+    {
+        let valuation_date = parse_date_yyyymmdd_field(input, "Field 30U valuation date")?;
+        Ok(Field30U { valuation_date })
+    }
+
+    fn to_swift_string(&self) -> String {
+        format!(":30U:{}", format_date_yyyymmdd(&self.valuation_date))
+    }
+}
+
+/// **Field 30V: Value Date**
+///
+/// Value date of the transaction (MT300 sequence B).
+///
+/// **Format:** `8!n` (Date, YYYYMMDD - T50)
+///
+/// **Example:**
+/// ```text
+/// :30V:20170118
+/// ```
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "jsonschema", derive(schemars::JsonSchema))]
+pub struct Field30V {
+    /// Value date (YYYYMMDD)
+    #[serde(with = "crate::fields::field32::date_string")]
+    #[cfg_attr(feature = "jsonschema", schemars(with = "String"))]
+    pub value_date: NaiveDate,
+}
+
+impl SwiftField for Field30V {
+    fn parse(input: &str) -> crate::Result<Self>
+    where
+        Self: Sized,
+    {
+        let value_date = parse_date_yyyymmdd_field(input, "Field 30V value date")?;
+        Ok(Field30V { value_date })
+    }
+
+    fn to_swift_string(&self) -> String {
+        format!(":30V:{}", format_date_yyyymmdd(&self.value_date))
+    }
+}
+
+/// **Field 30F: Profit and Loss Settlement Date**
+///
+/// Date on which any profit or loss arising from a post-trade event will be
+/// settled (MT300 sequence F).
+///
+/// **Format:** `8!n` (Date, YYYYMMDD - T50)
+///
+/// **Example:**
+/// ```text
+/// :30F:20170120
+/// ```
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "jsonschema", derive(schemars::JsonSchema))]
+pub struct Field30F {
+    /// Profit and loss settlement date (YYYYMMDD)
+    #[serde(with = "crate::fields::field32::date_string")]
+    #[cfg_attr(feature = "jsonschema", schemars(with = "String"))]
+    pub settlement_date: NaiveDate,
+}
+
+impl SwiftField for Field30F {
+    fn parse(input: &str) -> crate::Result<Self>
+    where
+        Self: Sized,
+    {
+        let settlement_date = parse_date_yyyymmdd_field(input, "Field 30F settlement date")?;
+        Ok(Field30F { settlement_date })
+    }
+
+    fn to_swift_string(&self) -> String {
+        format!(":30F:{}", format_date_yyyymmdd(&self.settlement_date))
+    }
+}
+
+#[cfg(test)]
+mod tests_30_mt300 {
+    use super::*;
+
+    #[test]
+    fn test_field30tuvf_parse() {
+        let field = Field30T::parse("20160405").unwrap();
+        assert_eq!(field.trade_date.year(), 2016);
+        assert_eq!(field.to_swift_string(), ":30T:20160405");
+
+        let field = Field30U::parse("20170116").unwrap();
+        assert_eq!(field.to_swift_string(), ":30U:20170116");
+
+        let field = Field30V::parse("20170118").unwrap();
+        assert_eq!(field.to_swift_string(), ":30V:20170118");
+
+        let field = Field30F::parse("20170120").unwrap();
+        assert_eq!(field.to_swift_string(), ":30F:20170120");
+
+        // Invalid dates
+        assert!(Field30T::parse("20161305").is_err());
+        assert!(Field30T::parse("160405").is_err());
+        assert!(Field30T::parse("2016040").is_err());
+        assert!(Field30T::parse("2016040a").is_err());
     }
 }

@@ -521,3 +521,182 @@ impl SwiftField for Field57DebtInstitution {
 /// Used in MT291 where Field 57a is optional and limited to these options.
 /// This is an alias for Field57DebtInstitution with a more descriptive name.
 pub type Field57AccountWithABD = Field57DebtInstitution;
+
+/// **Field 57a: Receiving Agent** (MT300 subsequence B1/B2 - options A or J)
+///
+/// Identifies the financial institution from which the payer will transfer
+/// the amount bought/sold. MT300 restricts delivery/receiving agents to
+/// options A and J only.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "jsonschema", derive(schemars::JsonSchema))]
+pub enum Field57ReceivingAgentAJ {
+    /// Option A: BIC
+    #[serde(rename = "57A")]
+    A(Field57A),
+    /// Option J: Party Identification (5*40x)
+    #[serde(rename = "57J")]
+    J(super::field_party_j::PartyJIdentification),
+}
+
+impl SwiftField for Field57ReceivingAgentAJ {
+    fn parse(input: &str) -> crate::Result<Self>
+    where
+        Self: Sized,
+    {
+        let lines: Vec<&str> = input.lines().collect();
+        let last_line = lines.last().unwrap_or(&"").trim();
+        if (8..=11).contains(&last_line.len())
+            && last_line
+                .chars()
+                .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+            && let Ok(field) = Field57A::parse(input)
+        {
+            return Ok(Field57ReceivingAgentAJ::A(field));
+        }
+
+        if let Ok(field) = super::field_party_j::PartyJIdentification::parse(input) {
+            return Ok(Field57ReceivingAgentAJ::J(field));
+        }
+
+        Err(ParseError::InvalidFormat {
+            message: "Field 57a could not be parsed as option A or J".to_string(),
+        })
+    }
+
+    fn parse_with_variant(
+        value: &str,
+        variant: Option<&str>,
+        _field_tag: Option<&str>,
+    ) -> crate::Result<Self>
+    where
+        Self: Sized,
+    {
+        match variant {
+            Some("A") => Ok(Field57ReceivingAgentAJ::A(Field57A::parse(value)?)),
+            Some("J") => Ok(Field57ReceivingAgentAJ::J(
+                super::field_party_j::PartyJIdentification::parse(value)?,
+            )),
+            _ => Self::parse(value),
+        }
+    }
+
+    fn to_swift_string(&self) -> String {
+        match self {
+            Field57ReceivingAgentAJ::A(f) => f.to_swift_string(),
+            Field57ReceivingAgentAJ::J(f) => format!(":57J:{}", f.to_swift_string()),
+        }
+    }
+
+    fn get_variant_tag(&self) -> Option<&'static str> {
+        match self {
+            Field57ReceivingAgentAJ::A(_) => Some("A"),
+            Field57ReceivingAgentAJ::J(_) => Some("J"),
+        }
+    }
+}
+
+/// **Field 57a: Receiving Agent** (MT300 sequence D split settlement -
+/// options A, D or J)
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "jsonschema", derive(schemars::JsonSchema))]
+pub enum Field57ReceivingAgentADJ {
+    /// Option A: BIC
+    #[serde(rename = "57A")]
+    A(Field57A),
+    /// Option D: Name and Address
+    #[serde(rename = "57D")]
+    D(Field57D),
+    /// Option J: Party Identification (5*40x)
+    #[serde(rename = "57J")]
+    J(super::field_party_j::PartyJIdentification),
+}
+
+impl SwiftField for Field57ReceivingAgentADJ {
+    fn parse(input: &str) -> crate::Result<Self>
+    where
+        Self: Sized,
+    {
+        let lines: Vec<&str> = input.lines().collect();
+        let last_line = lines.last().unwrap_or(&"").trim();
+        if (8..=11).contains(&last_line.len())
+            && last_line
+                .chars()
+                .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+            && let Ok(field) = Field57A::parse(input)
+        {
+            return Ok(Field57ReceivingAgentADJ::A(field));
+        }
+
+        if let Ok(field) = Field57D::parse(input) {
+            return Ok(Field57ReceivingAgentADJ::D(field));
+        }
+
+        if let Ok(field) = super::field_party_j::PartyJIdentification::parse(input) {
+            return Ok(Field57ReceivingAgentADJ::J(field));
+        }
+
+        Err(ParseError::InvalidFormat {
+            message: "Field 57a could not be parsed as option A, D or J".to_string(),
+        })
+    }
+
+    fn parse_with_variant(
+        value: &str,
+        variant: Option<&str>,
+        _field_tag: Option<&str>,
+    ) -> crate::Result<Self>
+    where
+        Self: Sized,
+    {
+        match variant {
+            Some("A") => Ok(Field57ReceivingAgentADJ::A(Field57A::parse(value)?)),
+            Some("D") => Ok(Field57ReceivingAgentADJ::D(Field57D::parse(value)?)),
+            Some("J") => Ok(Field57ReceivingAgentADJ::J(
+                super::field_party_j::PartyJIdentification::parse(value)?,
+            )),
+            _ => Self::parse(value),
+        }
+    }
+
+    fn to_swift_string(&self) -> String {
+        match self {
+            Field57ReceivingAgentADJ::A(f) => f.to_swift_string(),
+            Field57ReceivingAgentADJ::D(f) => f.to_swift_string(),
+            Field57ReceivingAgentADJ::J(f) => format!(":57J:{}", f.to_swift_string()),
+        }
+    }
+
+    fn get_variant_tag(&self) -> Option<&'static str> {
+        match self {
+            Field57ReceivingAgentADJ::A(_) => Some("A"),
+            Field57ReceivingAgentADJ::D(_) => Some("D"),
+            Field57ReceivingAgentADJ::J(_) => Some("J"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests_57_mt300 {
+    use super::*;
+
+    #[test]
+    fn test_field57_receiving_agent_variants() {
+        let field =
+            Field57ReceivingAgentAJ::parse_with_variant("SBOSGB2L", Some("A"), None).unwrap();
+        assert!(matches!(field, Field57ReceivingAgentAJ::A(_)));
+        assert_eq!(field.to_swift_string(), ":57A:SBOSGB2L");
+
+        let field =
+            Field57ReceivingAgentAJ::parse_with_variant("/NOSI/NDFS", Some("J"), None).unwrap();
+        assert!(matches!(field, Field57ReceivingAgentAJ::J(_)));
+        assert_eq!(field.to_swift_string(), ":57J:/NOSI/NDFS");
+
+        let field = Field57ReceivingAgentADJ::parse_with_variant(
+            "RECEIVING AGENT\nNEW YORK",
+            Some("D"),
+            None,
+        )
+        .unwrap();
+        assert!(matches!(field, Field57ReceivingAgentADJ::D(_)));
+    }
+}

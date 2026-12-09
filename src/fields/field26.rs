@@ -1,4 +1,7 @@
-use super::swift_utils::{parse_alphanumeric, parse_exact_length};
+use super::swift_utils::{
+    parse_alphanumeric, parse_exact_length, parse_max_length, parse_swift_chars,
+};
+use crate::errors::ParseError;
 use crate::traits::SwiftField;
 use serde::{Deserialize, Serialize};
 
@@ -70,5 +73,119 @@ mod tests {
         // Non-alphanumeric characters
         assert!(Field26T::parse("PA-").is_err());
         assert!(Field26T::parse("P@Y").is_err());
+    }
+}
+
+/// **Field 26H: Counterparty's Reference**
+///
+/// The counterparty's reference for the deal (MT300 sequence C).
+///
+/// **Format:** `16x`
+/// **Constraints:** T26 slash rules.
+///
+/// **Example:**
+/// ```text
+/// :26H:CPTYREF123
+/// ```
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "jsonschema", derive(schemars::JsonSchema))]
+pub struct Field26H {
+    /// Counterparty's reference (max 16 chars, T26 slash rules)
+    pub reference: String,
+}
+
+impl SwiftField for Field26H {
+    fn parse(input: &str) -> crate::Result<Self>
+    where
+        Self: Sized,
+    {
+        let reference = parse_max_length(input, 16, "Field 26H reference")?;
+        parse_swift_chars(&reference, "Field 26H reference")?;
+        if reference.starts_with('/') || reference.ends_with('/') {
+            return Err(ParseError::InvalidFormat {
+                message: "Field 26H reference cannot start or end with '/'".to_string(),
+            });
+        }
+        if reference.contains("//") {
+            return Err(ParseError::InvalidFormat {
+                message: "Field 26H reference cannot contain consecutive slashes '//'".to_string(),
+            });
+        }
+        Ok(Field26H { reference })
+    }
+
+    fn to_swift_string(&self) -> String {
+        format!(":26H:{}", self.reference)
+    }
+}
+
+/// **Field 26K: Calculation Agent**
+///
+/// The party that will act as calculation agent for a cash-settled trade
+/// (MT300 sequence A, rule C8).
+///
+/// **Format:** `4!c` (Calculation Agent)
+/// **Codes (T36):** ISDA, JOIN, PTYA, PTYB
+///
+/// **Example:**
+/// ```text
+/// :26K:ISDA
+/// ```
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "jsonschema", derive(schemars::JsonSchema))]
+pub struct Field26K {
+    /// Calculation agent code
+    pub calculation_agent: String,
+}
+
+impl SwiftField for Field26K {
+    fn parse(input: &str) -> crate::Result<Self>
+    where
+        Self: Sized,
+    {
+        const CODES: [&str; 4] = ["ISDA", "JOIN", "PTYA", "PTYB"];
+        if !CODES.contains(&input) {
+            return Err(ParseError::InvalidFormat {
+                message: format!(
+                    "Field 26K must be one of ISDA, JOIN, PTYA, PTYB, found '{}'",
+                    input
+                ),
+            });
+        }
+        Ok(Field26K {
+            calculation_agent: input.to_string(),
+        })
+    }
+
+    fn to_swift_string(&self) -> String {
+        format!(":26K:{}", self.calculation_agent)
+    }
+}
+
+#[cfg(test)]
+mod tests_26_mt300 {
+    use super::*;
+
+    #[test]
+    fn test_field26h_parse() {
+        let field = Field26H::parse("CPTYREF123").unwrap();
+        assert_eq!(field.reference, "CPTYREF123");
+        assert_eq!(field.to_swift_string(), ":26H:CPTYREF123");
+
+        assert!(Field26H::parse("/REF").is_err());
+        assert!(Field26H::parse("REF//X").is_err());
+        assert!(Field26H::parse(&"A".repeat(17)).is_err());
+    }
+
+    #[test]
+    fn test_field26k_parse() {
+        for code in ["ISDA", "JOIN", "PTYA", "PTYB"] {
+            assert!(Field26K::parse(code).is_ok());
+        }
+        assert!(Field26K::parse("JOINT").is_err());
+        assert_eq!(
+            Field26K::parse("PTYA").unwrap().to_swift_string(),
+            ":26K:PTYA"
+        );
     }
 }

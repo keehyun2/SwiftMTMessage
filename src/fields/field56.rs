@@ -380,3 +380,178 @@ mod tests {
         assert!(Field56D::parse("LINE1\nLINE2\nLINE3\nLINE4\nLINE5").is_err());
     }
 }
+
+/// **Field 56a: Intermediary** (MT300 subsequence B1/B2 - options A or J)
+///
+/// Identifies the financial institution from which the payer will transfer
+/// the amount bought/sold. MT300 restricts delivery/receiving agents to
+/// options A and J only.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "jsonschema", derive(schemars::JsonSchema))]
+pub enum Field56IntermediaryAJ {
+    /// Option A: BIC
+    #[serde(rename = "56A")]
+    A(Field56A),
+    /// Option J: Party Identification (5*40x)
+    #[serde(rename = "56J")]
+    J(super::field_party_j::PartyJIdentification),
+}
+
+impl SwiftField for Field56IntermediaryAJ {
+    fn parse(input: &str) -> crate::Result<Self>
+    where
+        Self: Sized,
+    {
+        let lines: Vec<&str> = input.lines().collect();
+        let last_line = lines.last().unwrap_or(&"").trim();
+        if (8..=11).contains(&last_line.len())
+            && last_line
+                .chars()
+                .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+            && let Ok(field) = Field56A::parse(input)
+        {
+            return Ok(Field56IntermediaryAJ::A(field));
+        }
+
+        if let Ok(field) = super::field_party_j::PartyJIdentification::parse(input) {
+            return Ok(Field56IntermediaryAJ::J(field));
+        }
+
+        Err(ParseError::InvalidFormat {
+            message: "Field 56a could not be parsed as option A or J".to_string(),
+        })
+    }
+
+    fn parse_with_variant(
+        value: &str,
+        variant: Option<&str>,
+        _field_tag: Option<&str>,
+    ) -> crate::Result<Self>
+    where
+        Self: Sized,
+    {
+        match variant {
+            Some("A") => Ok(Field56IntermediaryAJ::A(Field56A::parse(value)?)),
+            Some("J") => Ok(Field56IntermediaryAJ::J(
+                super::field_party_j::PartyJIdentification::parse(value)?,
+            )),
+            _ => Self::parse(value),
+        }
+    }
+
+    fn to_swift_string(&self) -> String {
+        match self {
+            Field56IntermediaryAJ::A(f) => f.to_swift_string(),
+            Field56IntermediaryAJ::J(f) => format!(":56J:{}", f.to_swift_string()),
+        }
+    }
+
+    fn get_variant_tag(&self) -> Option<&'static str> {
+        match self {
+            Field56IntermediaryAJ::A(_) => Some("A"),
+            Field56IntermediaryAJ::J(_) => Some("J"),
+        }
+    }
+}
+
+/// **Field 56a: Intermediary** (MT300 sequence D split settlement -
+/// options A, D or J)
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "jsonschema", derive(schemars::JsonSchema))]
+pub enum Field56IntermediaryADJ {
+    /// Option A: BIC
+    #[serde(rename = "56A")]
+    A(Field56A),
+    /// Option D: Name and Address
+    #[serde(rename = "56D")]
+    D(Field56D),
+    /// Option J: Party Identification (5*40x)
+    #[serde(rename = "56J")]
+    J(super::field_party_j::PartyJIdentification),
+}
+
+impl SwiftField for Field56IntermediaryADJ {
+    fn parse(input: &str) -> crate::Result<Self>
+    where
+        Self: Sized,
+    {
+        let lines: Vec<&str> = input.lines().collect();
+        let last_line = lines.last().unwrap_or(&"").trim();
+        if (8..=11).contains(&last_line.len())
+            && last_line
+                .chars()
+                .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+            && let Ok(field) = Field56A::parse(input)
+        {
+            return Ok(Field56IntermediaryADJ::A(field));
+        }
+
+        if let Ok(field) = Field56D::parse(input) {
+            return Ok(Field56IntermediaryADJ::D(field));
+        }
+
+        if let Ok(field) = super::field_party_j::PartyJIdentification::parse(input) {
+            return Ok(Field56IntermediaryADJ::J(field));
+        }
+
+        Err(ParseError::InvalidFormat {
+            message: "Field 56a could not be parsed as option A, D or J".to_string(),
+        })
+    }
+
+    fn parse_with_variant(
+        value: &str,
+        variant: Option<&str>,
+        _field_tag: Option<&str>,
+    ) -> crate::Result<Self>
+    where
+        Self: Sized,
+    {
+        match variant {
+            Some("A") => Ok(Field56IntermediaryADJ::A(Field56A::parse(value)?)),
+            Some("D") => Ok(Field56IntermediaryADJ::D(Field56D::parse(value)?)),
+            Some("J") => Ok(Field56IntermediaryADJ::J(
+                super::field_party_j::PartyJIdentification::parse(value)?,
+            )),
+            _ => Self::parse(value),
+        }
+    }
+
+    fn to_swift_string(&self) -> String {
+        match self {
+            Field56IntermediaryADJ::A(f) => f.to_swift_string(),
+            Field56IntermediaryADJ::D(f) => f.to_swift_string(),
+            Field56IntermediaryADJ::J(f) => format!(":56J:{}", f.to_swift_string()),
+        }
+    }
+
+    fn get_variant_tag(&self) -> Option<&'static str> {
+        match self {
+            Field56IntermediaryADJ::A(_) => Some("A"),
+            Field56IntermediaryADJ::D(_) => Some("D"),
+            Field56IntermediaryADJ::J(_) => Some("J"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests_56_mt300 {
+    use super::*;
+
+    #[test]
+    fn test_field56_intermediary_variants() {
+        let field = Field56IntermediaryAJ::parse_with_variant("SBOSGB2L", Some("A"), None).unwrap();
+        assert!(matches!(field, Field56IntermediaryAJ::A(_)));
+        assert_eq!(field.to_swift_string(), ":56A:SBOSGB2L");
+
+        let field =
+            Field56IntermediaryAJ::parse_with_variant("/NOSI/NDFS", Some("J"), None).unwrap();
+        assert!(matches!(field, Field56IntermediaryAJ::J(_)));
+        assert_eq!(field.to_swift_string(), ":56J:/NOSI/NDFS");
+
+        let field =
+            Field56IntermediaryADJ::parse_with_variant("INTERMEDIARY\nLONDON", Some("D"), None)
+                .unwrap();
+        assert!(matches!(field, Field56IntermediaryADJ::D(_)));
+    }
+}

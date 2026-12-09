@@ -23,7 +23,7 @@ impl SwiftField for Field53A {
     where
         Self: Sized,
     {
-        let lines: Vec<&str> = input.split('\n').collect();
+        let lines: Vec<&str> = input.lines().collect();
 
         if lines.is_empty() {
             return Err(ParseError::InvalidFormat {
@@ -169,7 +169,7 @@ impl SwiftField for Field53D {
     where
         Self: Sized,
     {
-        let mut lines = input.split('\n').collect::<Vec<_>>();
+        let mut lines = input.lines().collect::<Vec<_>>();
 
         if lines.is_empty() {
             return Err(ParseError::InvalidFormat {
@@ -259,7 +259,7 @@ impl SwiftField for Field53SenderCorrespondent {
         // B: Has optional party identifier and/or location
         // D: Has party identifier and/or multiple lines of name/address
 
-        let lines: Vec<&str> = input.split('\n').collect();
+        let lines: Vec<&str> = input.lines().collect();
         let last_line = lines.last().unwrap_or(&"");
 
         // Check if last line looks like a BIC code
@@ -414,5 +414,181 @@ mod tests {
         // Parse as D
         let field = Field53SenderCorrespondent::parse("BANK NAME\nADDRESS LINE 1\nCITY").unwrap();
         assert!(matches!(field, Field53SenderCorrespondent::D(_)));
+    }
+}
+
+/// **Field 53a: Delivery Agent** (MT300 subsequence B1/B2 - options A or J)
+///
+/// Identifies the financial institution from which the payer will transfer
+/// the amount bought/sold. MT300 restricts delivery/receiving agents to
+/// options A and J only.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "jsonschema", derive(schemars::JsonSchema))]
+pub enum Field53DeliveryAgentAJ {
+    /// Option A: BIC
+    #[serde(rename = "53A")]
+    A(Field53A),
+    /// Option J: Party Identification (5*40x)
+    #[serde(rename = "53J")]
+    J(super::field_party_j::PartyJIdentification),
+}
+
+impl SwiftField for Field53DeliveryAgentAJ {
+    fn parse(input: &str) -> crate::Result<Self>
+    where
+        Self: Sized,
+    {
+        let lines: Vec<&str> = input.lines().collect();
+        let last_line = lines.last().unwrap_or(&"").trim();
+        if (8..=11).contains(&last_line.len())
+            && last_line
+                .chars()
+                .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+            && let Ok(field) = Field53A::parse(input)
+        {
+            return Ok(Field53DeliveryAgentAJ::A(field));
+        }
+
+        if let Ok(field) = super::field_party_j::PartyJIdentification::parse(input) {
+            return Ok(Field53DeliveryAgentAJ::J(field));
+        }
+
+        Err(ParseError::InvalidFormat {
+            message: "Field 53a could not be parsed as option A or J".to_string(),
+        })
+    }
+
+    fn parse_with_variant(
+        value: &str,
+        variant: Option<&str>,
+        _field_tag: Option<&str>,
+    ) -> crate::Result<Self>
+    where
+        Self: Sized,
+    {
+        match variant {
+            Some("A") => Ok(Field53DeliveryAgentAJ::A(Field53A::parse(value)?)),
+            Some("J") => Ok(Field53DeliveryAgentAJ::J(
+                super::field_party_j::PartyJIdentification::parse(value)?,
+            )),
+            _ => Self::parse(value),
+        }
+    }
+
+    fn to_swift_string(&self) -> String {
+        match self {
+            Field53DeliveryAgentAJ::A(f) => f.to_swift_string(),
+            Field53DeliveryAgentAJ::J(f) => format!(":53J:{}", f.to_swift_string()),
+        }
+    }
+
+    fn get_variant_tag(&self) -> Option<&'static str> {
+        match self {
+            Field53DeliveryAgentAJ::A(_) => Some("A"),
+            Field53DeliveryAgentAJ::J(_) => Some("J"),
+        }
+    }
+}
+
+/// **Field 53a: Delivery Agent** (MT300 sequence D split settlement -
+/// options A, D or J)
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "jsonschema", derive(schemars::JsonSchema))]
+pub enum Field53DeliveryAgentADJ {
+    /// Option A: BIC
+    #[serde(rename = "53A")]
+    A(Field53A),
+    /// Option D: Name and Address
+    #[serde(rename = "53D")]
+    D(Field53D),
+    /// Option J: Party Identification (5*40x)
+    #[serde(rename = "53J")]
+    J(super::field_party_j::PartyJIdentification),
+}
+
+impl SwiftField for Field53DeliveryAgentADJ {
+    fn parse(input: &str) -> crate::Result<Self>
+    where
+        Self: Sized,
+    {
+        let lines: Vec<&str> = input.lines().collect();
+        let last_line = lines.last().unwrap_or(&"").trim();
+        if (8..=11).contains(&last_line.len())
+            && last_line
+                .chars()
+                .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+            && let Ok(field) = Field53A::parse(input)
+        {
+            return Ok(Field53DeliveryAgentADJ::A(field));
+        }
+
+        if let Ok(field) = Field53D::parse(input) {
+            return Ok(Field53DeliveryAgentADJ::D(field));
+        }
+
+        if let Ok(field) = super::field_party_j::PartyJIdentification::parse(input) {
+            return Ok(Field53DeliveryAgentADJ::J(field));
+        }
+
+        Err(ParseError::InvalidFormat {
+            message: "Field 53a could not be parsed as option A, D or J".to_string(),
+        })
+    }
+
+    fn parse_with_variant(
+        value: &str,
+        variant: Option<&str>,
+        _field_tag: Option<&str>,
+    ) -> crate::Result<Self>
+    where
+        Self: Sized,
+    {
+        match variant {
+            Some("A") => Ok(Field53DeliveryAgentADJ::A(Field53A::parse(value)?)),
+            Some("D") => Ok(Field53DeliveryAgentADJ::D(Field53D::parse(value)?)),
+            Some("J") => Ok(Field53DeliveryAgentADJ::J(
+                super::field_party_j::PartyJIdentification::parse(value)?,
+            )),
+            _ => Self::parse(value),
+        }
+    }
+
+    fn to_swift_string(&self) -> String {
+        match self {
+            Field53DeliveryAgentADJ::A(f) => f.to_swift_string(),
+            Field53DeliveryAgentADJ::D(f) => f.to_swift_string(),
+            Field53DeliveryAgentADJ::J(f) => format!(":53J:{}", f.to_swift_string()),
+        }
+    }
+
+    fn get_variant_tag(&self) -> Option<&'static str> {
+        match self {
+            Field53DeliveryAgentADJ::A(_) => Some("A"),
+            Field53DeliveryAgentADJ::D(_) => Some("D"),
+            Field53DeliveryAgentADJ::J(_) => Some("J"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests_53_mt300 {
+    use super::*;
+
+    #[test]
+    fn test_field53_delivery_agent_variants() {
+        let field =
+            Field53DeliveryAgentAJ::parse_with_variant("SBOSGB2L", Some("A"), None).unwrap();
+        assert!(matches!(field, Field53DeliveryAgentAJ::A(_)));
+        assert_eq!(field.to_swift_string(), ":53A:SBOSGB2L");
+
+        let field =
+            Field53DeliveryAgentAJ::parse_with_variant("/NOSI/NDFS", Some("J"), None).unwrap();
+        assert!(matches!(field, Field53DeliveryAgentAJ::J(_)));
+        assert_eq!(field.to_swift_string(), ":53J:/NOSI/NDFS");
+
+        let field =
+            Field53DeliveryAgentADJ::parse_with_variant("BANBDEFF\nBERLIN", Some("D"), None)
+                .unwrap();
+        assert!(matches!(field, Field53DeliveryAgentADJ::D(_)));
     }
 }

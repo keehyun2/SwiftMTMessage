@@ -111,3 +111,66 @@ mod tests {
         assert!(Field33B::parse("USD").is_err());
     }
 }
+
+/// **Field 33E: Outstanding Settlement Amount**
+///
+/// If a trade is partially delivered early or partially unwound, the amount
+/// that remains to be settled, in the specified currency (MT300 sequence F).
+///
+/// **Format:** `3!a15d` (Currency)(Amount)
+/// **Constraints:** T52/C08 (currency), C03/T40/T43 (decimals).
+///
+/// **Example:**
+/// ```text
+/// :33E:USD500000,
+/// ```
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "jsonschema", derive(schemars::JsonSchema))]
+pub struct Field33E {
+    /// ISO 4217 currency code
+    pub currency: String,
+    /// Outstanding settlement amount
+    pub amount: f64,
+}
+
+impl SwiftField for Field33E {
+    fn parse(input: &str) -> crate::Result<Self>
+    where
+        Self: Sized,
+    {
+        if input.len() < 4 {
+            return Err(ParseError::InvalidFormat {
+                message: format!("Field 33E must be 3!a15d, found {} characters", input.len()),
+            });
+        }
+
+        let currency = super::swift_utils::parse_currency_non_commodity(&input[0..3])?;
+        let amount = super::swift_utils::parse_amount_with_currency(&input[3..], &currency)?;
+
+        Ok(Field33E { currency, amount })
+    }
+
+    fn to_swift_string(&self) -> String {
+        format!(
+            ":33E:{}{}",
+            self.currency,
+            super::swift_utils::format_swift_amount_for_currency(self.amount, &self.currency)
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests_33_mt300 {
+    use super::*;
+
+    #[test]
+    fn test_field33e_parse() {
+        let field = Field33E::parse("USD500000,").unwrap();
+        assert_eq!(field.currency, "USD");
+        // parsed amount normalizes to currency decimal precision
+        assert_eq!(field.to_swift_string(), ":33E:USD500000,00");
+
+        assert!(Field33E::parse("US").is_err());
+        assert!(Field33E::parse("XAU100,00").is_err());
+    }
+}

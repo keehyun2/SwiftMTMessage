@@ -147,3 +147,134 @@ mod tests {
         assert!(Field34F::parse("USDD").is_err());
     }
 }
+
+/// **Field 34C: Commission and Fees**
+///
+/// Type of commission with either the currency and amount of the commission
+/// or the rate (percentage) used to calculate the amount. May be repeated to
+/// provide a breakdown of charges (MT300 sequence E).
+///
+/// **Format:** `4!c/[N]3!a15d` (Commission Type)(Sign)(Currency/Percent)(Amount/Rate)
+/// **Constraints:** Currency/Percent must be a valid ISO 4217 currency code
+/// or the code PCT (T52); C03/T40/T43 decimals; T14 (no sign when zero).
+///
+/// **Example:**
+/// ```text
+/// :34C:CHAR/GBP200,
+/// :34C:EXEC/PCT0,125
+/// ```
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "jsonschema", derive(schemars::JsonSchema))]
+pub struct Field34C {
+    /// Commission type code (4!c, e.g. CHAR, EXEC, COUN)
+    pub commission_type: String,
+    /// Sign: true when the leading 'N' is present (negative charge)
+    pub negative: bool,
+    /// ISO 4217 currency code or PCT
+    pub currency: String,
+    /// Amount or rate
+    pub amount: f64,
+}
+
+impl SwiftField for Field34C {
+    fn parse(input: &str) -> crate::Result<Self>
+    where
+        Self: Sized,
+    {
+        let (commission_type, rest) =
+            input
+                .split_once('/')
+                .ok_or_else(|| ParseError::InvalidFormat {
+                    message: "Field 34C must be 4!c/[N]3!a15d".to_string(),
+                })?;
+
+        if commission_type.len() != 4
+            || !commission_type
+                .chars()
+                .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+        {
+            return Err(ParseError::InvalidFormat {
+                message: format!(
+                    "Field 34C commission type must be 4!c, found '{}'",
+                    commission_type
+                ),
+            });
+        }
+
+        let (negative, amount_part) = match rest.strip_prefix('N') {
+            Some(rest) => (true, rest),
+            None => (false, rest),
+        };
+
+        if amount_part.len() < 4 {
+            return Err(ParseError::InvalidFormat {
+                message: format!(
+                    "Field 34C currency/amount must be [N]3!a15d, found {} characters",
+                    amount_part.len()
+                ),
+            });
+        }
+
+        let currency = super::swift_utils::parse_currency(&amount_part[0..3])?;
+        // PCT is a percentage rate, not a currency: no currency decimals check
+        let amount = if currency == "PCT" {
+            super::swift_utils::parse_amount(&amount_part[3..])?
+        } else {
+            super::swift_utils::parse_amount_with_currency(&amount_part[3..], &currency)?
+        };
+
+        // T14: sign must not be present when amount is zero
+        if negative && amount == 0.0 {
+            return Err(ParseError::InvalidFormat {
+                message: "Field 34C sign must not be present when amount is zero (T14)".to_string(),
+            });
+        }
+
+        Ok(Field34C {
+            commission_type: commission_type.to_string(),
+            negative,
+            currency,
+            amount,
+        })
+    }
+
+    fn to_swift_string(&self) -> String {
+        let sign = if self.negative { "N" } else { "" };
+        let amount_str = if self.currency == "PCT" {
+            self.amount.to_string().replace('.', ",")
+        } else {
+            super::swift_utils::format_swift_amount_for_currency(self.amount, &self.currency)
+        };
+        format!(
+            ":34C:{}/{}{}{}",
+            self.commission_type, sign, self.currency, amount_str
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests_34c_mt300 {
+    use super::*;
+
+    #[test]
+    fn test_field34c_parse() {
+        let field = Field34C::parse("CHAR/GBP200,").unwrap();
+        assert_eq!(field.commission_type, "CHAR");
+        assert!(!field.negative);
+        assert_eq!(field.currency, "GBP");
+        // parsed amount normalizes to currency decimal precision
+        assert_eq!(field.to_swift_string(), ":34C:CHAR/GBP200,00");
+
+        let field = Field34C::parse("EXEC/PCT0,125").unwrap();
+        assert_eq!(field.currency, "PCT");
+
+        let field = Field34C::parse("COUN/NUSD50,25").unwrap();
+        assert!(field.negative);
+        assert_eq!(field.to_swift_string(), ":34C:COUN/NUSD50,25");
+
+        // Invalid structures
+        assert!(Field34C::parse("CHARGBP200,").is_err());
+        assert!(Field34C::parse("CH/GBP200,").is_err());
+        assert!(Field34C::parse("CHAR/NUSD0,00").is_err());
+    }
+}

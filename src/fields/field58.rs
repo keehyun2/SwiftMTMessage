@@ -285,3 +285,184 @@ mod tests {
         assert_eq!(field_d.to_swift_string(), ":58D:DEUTSCHE BANK AG");
     }
 }
+
+/// **Field 58a: Beneficiary Institution** (MT300 subsequence B1/B2 - options A or J)
+///
+/// Identifies the financial institution from which the payer will transfer
+/// the amount bought/sold. MT300 restricts delivery/receiving agents to
+/// options A and J only.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "jsonschema", derive(schemars::JsonSchema))]
+pub enum Field58BeneficiaryInstitutionAJ {
+    /// Option A: BIC
+    #[serde(rename = "58A")]
+    A(Field58A),
+    /// Option J: Party Identification (5*40x)
+    #[serde(rename = "58J")]
+    J(super::field_party_j::PartyJIdentification),
+}
+
+impl SwiftField for Field58BeneficiaryInstitutionAJ {
+    fn parse(input: &str) -> crate::Result<Self>
+    where
+        Self: Sized,
+    {
+        let lines: Vec<&str> = input.lines().collect();
+        let last_line = lines.last().unwrap_or(&"").trim();
+        if (8..=11).contains(&last_line.len())
+            && last_line
+                .chars()
+                .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+            && let Ok(field) = Field58A::parse(input)
+        {
+            return Ok(Field58BeneficiaryInstitutionAJ::A(field));
+        }
+
+        if let Ok(field) = super::field_party_j::PartyJIdentification::parse(input) {
+            return Ok(Field58BeneficiaryInstitutionAJ::J(field));
+        }
+
+        Err(ParseError::InvalidFormat {
+            message: "Field 58a could not be parsed as option A or J".to_string(),
+        })
+    }
+
+    fn parse_with_variant(
+        value: &str,
+        variant: Option<&str>,
+        _field_tag: Option<&str>,
+    ) -> crate::Result<Self>
+    where
+        Self: Sized,
+    {
+        match variant {
+            Some("A") => Ok(Field58BeneficiaryInstitutionAJ::A(Field58A::parse(value)?)),
+            Some("J") => Ok(Field58BeneficiaryInstitutionAJ::J(
+                super::field_party_j::PartyJIdentification::parse(value)?,
+            )),
+            _ => Self::parse(value),
+        }
+    }
+
+    fn to_swift_string(&self) -> String {
+        match self {
+            Field58BeneficiaryInstitutionAJ::A(f) => f.to_swift_string(),
+            Field58BeneficiaryInstitutionAJ::J(f) => format!(":58J:{}", f.to_swift_string()),
+        }
+    }
+
+    fn get_variant_tag(&self) -> Option<&'static str> {
+        match self {
+            Field58BeneficiaryInstitutionAJ::A(_) => Some("A"),
+            Field58BeneficiaryInstitutionAJ::J(_) => Some("J"),
+        }
+    }
+}
+
+/// **Field 58a: Beneficiary Institution** (MT300 sequence D split settlement -
+/// options A, D or J)
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "jsonschema", derive(schemars::JsonSchema))]
+pub enum Field58BeneficiaryInstitutionADJ {
+    /// Option A: BIC
+    #[serde(rename = "58A")]
+    A(Field58A),
+    /// Option D: Name and Address
+    #[serde(rename = "58D")]
+    D(Field58D),
+    /// Option J: Party Identification (5*40x)
+    #[serde(rename = "58J")]
+    J(super::field_party_j::PartyJIdentification),
+}
+
+impl SwiftField for Field58BeneficiaryInstitutionADJ {
+    fn parse(input: &str) -> crate::Result<Self>
+    where
+        Self: Sized,
+    {
+        let lines: Vec<&str> = input.lines().collect();
+        let last_line = lines.last().unwrap_or(&"").trim();
+        if (8..=11).contains(&last_line.len())
+            && last_line
+                .chars()
+                .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+            && let Ok(field) = Field58A::parse(input)
+        {
+            return Ok(Field58BeneficiaryInstitutionADJ::A(field));
+        }
+
+        if let Ok(field) = Field58D::parse(input) {
+            return Ok(Field58BeneficiaryInstitutionADJ::D(field));
+        }
+
+        if let Ok(field) = super::field_party_j::PartyJIdentification::parse(input) {
+            return Ok(Field58BeneficiaryInstitutionADJ::J(field));
+        }
+
+        Err(ParseError::InvalidFormat {
+            message: "Field 58a could not be parsed as option A, D or J".to_string(),
+        })
+    }
+
+    fn parse_with_variant(
+        value: &str,
+        variant: Option<&str>,
+        _field_tag: Option<&str>,
+    ) -> crate::Result<Self>
+    where
+        Self: Sized,
+    {
+        match variant {
+            Some("A") => Ok(Field58BeneficiaryInstitutionADJ::A(Field58A::parse(value)?)),
+            Some("D") => Ok(Field58BeneficiaryInstitutionADJ::D(Field58D::parse(value)?)),
+            Some("J") => Ok(Field58BeneficiaryInstitutionADJ::J(
+                super::field_party_j::PartyJIdentification::parse(value)?,
+            )),
+            _ => Self::parse(value),
+        }
+    }
+
+    fn to_swift_string(&self) -> String {
+        match self {
+            Field58BeneficiaryInstitutionADJ::A(f) => f.to_swift_string(),
+            Field58BeneficiaryInstitutionADJ::D(f) => f.to_swift_string(),
+            Field58BeneficiaryInstitutionADJ::J(f) => format!(":58J:{}", f.to_swift_string()),
+        }
+    }
+
+    fn get_variant_tag(&self) -> Option<&'static str> {
+        match self {
+            Field58BeneficiaryInstitutionADJ::A(_) => Some("A"),
+            Field58BeneficiaryInstitutionADJ::D(_) => Some("D"),
+            Field58BeneficiaryInstitutionADJ::J(_) => Some("J"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests_58_mt300 {
+    use super::*;
+
+    #[test]
+    fn test_field58_beneficiary_variants() {
+        let field =
+            Field58BeneficiaryInstitutionAJ::parse_with_variant("DEUTDEFF", Some("A"), None)
+                .unwrap();
+        assert!(matches!(field, Field58BeneficiaryInstitutionAJ::A(_)));
+        assert_eq!(field.to_swift_string(), ":58A:DEUTDEFF");
+
+        let field =
+            Field58BeneficiaryInstitutionAJ::parse_with_variant("/NOSI/NDFS", Some("J"), None)
+                .unwrap();
+        assert!(matches!(field, Field58BeneficiaryInstitutionAJ::J(_)));
+        assert_eq!(field.to_swift_string(), ":58J:/NOSI/NDFS");
+
+        let field = Field58BeneficiaryInstitutionADJ::parse_with_variant(
+            "BENEFICIARY BANK\nLONDON",
+            Some("D"),
+            None,
+        )
+        .unwrap();
+        assert!(matches!(field, Field58BeneficiaryInstitutionADJ::D(_)));
+    }
+}

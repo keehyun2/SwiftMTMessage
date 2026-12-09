@@ -175,7 +175,7 @@ pub struct Field32C {
 }
 
 // Custom serialization for dates as strings
-mod date_string {
+pub(crate) mod date_string {
     use chrono::NaiveDate;
     use serde::{Deserialize, Deserializer, Serializer};
 
@@ -731,5 +731,145 @@ mod tests {
             amount: 123.456,
         };
         assert_eq!(field_bhd.to_swift_string(), ":32A:240719BHD123,456");
+    }
+}
+
+/// **Field 32E: Settlement Currency**
+///
+/// Settlement currency of a non-deliverable or cash-settled trade (MT300
+/// sequence A, rule C8).
+///
+/// **Format:** `3!a` (Currency, T52; XAU/XAG/XPD/XPT not allowed - C08)
+///
+/// **Example:**
+/// ```text
+/// :32E:USD
+/// ```
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "jsonschema", derive(schemars::JsonSchema))]
+pub struct Field32E {
+    /// ISO 4217 currency code
+    pub currency: String,
+}
+
+impl SwiftField for Field32E {
+    fn parse(input: &str) -> crate::Result<Self>
+    where
+        Self: Sized,
+    {
+        let currency = super::swift_utils::parse_currency_non_commodity(input)?;
+        Ok(Field32E { currency })
+    }
+
+    fn to_swift_string(&self) -> String {
+        format!(":32E:{}", self.currency)
+    }
+}
+
+/// **Field 32H: Profit and Loss Settlement Amount**
+///
+/// Amount of profit or loss actually to be settled after adjustments
+/// (MT300 sequence F). Positive amounts are paid by party A; negative
+/// amounts (sign N) are received by party A.
+///
+/// **Format:** `[N]3!a15d` (Sign)(Currency)(Amount)
+/// **Constraints:** T52/C08 (currency), C03/T40/T43 (decimals), T14 (no sign
+/// when amount is zero).
+///
+/// **Example:**
+/// ```text
+/// :32H:USD1234,56
+/// :32H:NUSD1234,56
+/// ```
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "jsonschema", derive(schemars::JsonSchema))]
+pub struct Field32H {
+    /// Sign: true when the leading 'N' is present (amount received by party A)
+    pub negative: bool,
+    /// ISO 4217 currency code
+    pub currency: String,
+    /// Settlement amount
+    pub amount: f64,
+}
+
+impl SwiftField for Field32H {
+    fn parse(input: &str) -> crate::Result<Self>
+    where
+        Self: Sized,
+    {
+        let (negative, rest) = match input.strip_prefix('N') {
+            Some(rest) => (true, rest),
+            None => (false, input),
+        };
+
+        if rest.len() < 4 {
+            return Err(ParseError::InvalidFormat {
+                message: format!(
+                    "Field 32H must be [N]3!a15d, found {} characters after sign",
+                    rest.len()
+                ),
+            });
+        }
+
+        let currency = super::swift_utils::parse_currency_non_commodity(&rest[0..3])?;
+        let amount_str = &rest[3..];
+        let amount = super::swift_utils::parse_amount_with_currency(amount_str, &currency)?;
+
+        // T14: sign must not be present when amount is zero
+        if negative && amount == 0.0 {
+            return Err(ParseError::InvalidFormat {
+                message: "Field 32H sign must not be present when amount is zero (T14)".to_string(),
+            });
+        }
+
+        Ok(Field32H {
+            negative,
+            currency,
+            amount,
+        })
+    }
+
+    fn to_swift_string(&self) -> String {
+        let sign = if self.negative { "N" } else { "" };
+        format!(
+            ":32H:{}{}{}",
+            sign,
+            self.currency,
+            super::swift_utils::format_swift_amount_for_currency(self.amount, &self.currency)
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests_32_mt300 {
+    use super::*;
+
+    #[test]
+    fn test_field32e_parse() {
+        let field = Field32E::parse("USD").unwrap();
+        assert_eq!(field.currency, "USD");
+        assert_eq!(field.to_swift_string(), ":32E:USD");
+
+        assert!(Field32E::parse("US").is_err());
+        assert!(Field32E::parse("XAU").is_err());
+    }
+
+    #[test]
+    fn test_field32h_parse() {
+        let field = Field32H::parse("USD1234,56").unwrap();
+        assert!(!field.negative);
+        assert_eq!(field.currency, "USD");
+        assert_eq!(field.to_swift_string(), ":32H:USD1234,56");
+
+        let field = Field32H::parse("NUSD1234,56").unwrap();
+        assert!(field.negative);
+        assert_eq!(field.to_swift_string(), ":32H:NUSD1234,56");
+
+        // T14: sign on zero amount
+        assert!(Field32H::parse("NUSD0,00").is_err());
+        assert!(Field32H::parse("USD0,00").is_ok());
+
+        // Commodity currency not allowed
+        assert!(Field32H::parse("NXAU1234,56").is_err());
     }
 }

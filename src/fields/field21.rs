@@ -315,3 +315,201 @@ mod tests {
         assert_eq!(field.to_swift_string(), ":21R:FILE-REF-001");
     }
 }
+
+/// **Field 21A: Reference to Opening Confirmation**
+///
+/// Identification of the non-deliverable or cash-settled opening confirmation
+/// message to which the current valuation message is related (MT300, rule C8).
+///
+/// **Format:** `16x`
+/// **Constraints:** T26 slash rules.
+///
+/// **Example:**
+/// ```text
+/// :21A:456
+/// ```
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "jsonschema", derive(schemars::JsonSchema))]
+pub struct Field21A {
+    /// Reference (max 16 chars, T26 slash rules)
+    pub reference: String,
+}
+
+impl SwiftField for Field21A {
+    fn parse(input: &str) -> crate::Result<Self>
+    where
+        Self: Sized,
+    {
+        let reference = parse_max_length(input, 16, "Field 21A reference")?;
+        parse_swift_chars(&reference, "Field 21A reference")?;
+        validate_no_double_slash(&reference, "Field 21A reference")?;
+        Ok(Field21A { reference })
+    }
+
+    fn to_swift_string(&self) -> String {
+        format!(":21A:{}", self.reference)
+    }
+}
+
+/// **Field 21G: Broker's Reference**
+///
+/// The broker's reference for the deal (MT300 sequence C).
+///
+/// **Format:** `16x`
+/// **Constraints:** T26 slash rules.
+///
+/// **Example:**
+/// ```text
+/// :21G:BRKREF123
+/// ```
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "jsonschema", derive(schemars::JsonSchema))]
+pub struct Field21G {
+    /// Broker's reference (max 16 chars, T26 slash rules)
+    pub reference: String,
+}
+
+impl SwiftField for Field21G {
+    fn parse(input: &str) -> crate::Result<Self>
+    where
+        Self: Sized,
+    {
+        let reference = parse_max_length(input, 16, "Field 21G reference")?;
+        parse_swift_chars(&reference, "Field 21G reference")?;
+        validate_no_double_slash(&reference, "Field 21G reference")?;
+        Ok(Field21G { reference })
+    }
+
+    fn to_swift_string(&self) -> String {
+        format!(":21G:{}", self.reference)
+    }
+}
+
+/// Event type codes for Field 21H (T36).
+pub const FIELD21H_EVENT_CODES: &[&str] = &[
+    "EAMT", // Early delivery
+    "PEAM", // Partial early delivery
+    "PRUR", // Partial unwind rollover
+    "PRUW", // Partial unwind
+    "ROLL", // Rollover
+    "UNWD", // Unwind
+    "UNWR", // Unwind rollover
+];
+
+/// **Field 21H: Event Type and Reference**
+///
+/// The type of post-trade event being confirmed and a reference to the
+/// original trade to which it relates (MT300 sequence F).
+///
+/// **Format:** `4!c/16x` (Event Type)(Reference of Previous Confirmation)
+/// **Codes (T36):** EAMT, PEAM, PRUR, PRUW, ROLL, UNWD, UNWR
+/// **Constraints:** reference must obey T26 slash rules.
+///
+/// **Example:**
+/// ```text
+/// :21H:ROLL/789
+/// ```
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "jsonschema", derive(schemars::JsonSchema))]
+pub struct Field21H {
+    /// Event type code (4!c)
+    pub event_type: String,
+    /// Reference of previous confirmation (max 16 chars, T26)
+    pub reference: String,
+}
+
+impl SwiftField for Field21H {
+    fn parse(input: &str) -> crate::Result<Self>
+    where
+        Self: Sized,
+    {
+        let (event_type, reference) =
+            input
+                .split_once('/')
+                .ok_or_else(|| ParseError::InvalidFormat {
+                    message: "Field 21H must be 4!c/16x (Event Type/Reference)".to_string(),
+                })?;
+
+        if !FIELD21H_EVENT_CODES.contains(&event_type) {
+            return Err(ParseError::InvalidFormat {
+                message: format!(
+                    "Field 21H event type must be one of {}, found '{}'",
+                    FIELD21H_EVENT_CODES.join(", "),
+                    event_type
+                ),
+            });
+        }
+
+        let reference = parse_max_length(reference, 16, "Field 21H reference")?;
+        parse_swift_chars(&reference, "Field 21H reference")?;
+        validate_no_double_slash(&reference, "Field 21H reference")?;
+
+        Ok(Field21H {
+            event_type: event_type.to_string(),
+            reference,
+        })
+    }
+
+    fn to_swift_string(&self) -> String {
+        format!(":21H:{}/{}", self.event_type, self.reference)
+    }
+}
+
+/// Validate T26 slash rules: no leading/trailing slash, no '//'.
+fn validate_no_double_slash(value: &str, field_name: &str) -> Result<(), ParseError> {
+    if value.starts_with('/') || value.ends_with('/') {
+        return Err(ParseError::InvalidFormat {
+            message: format!("{} cannot start or end with '/'", field_name),
+        });
+    }
+    if value.contains("//") {
+        return Err(ParseError::InvalidFormat {
+            message: format!("{} cannot contain consecutive slashes '//'", field_name),
+        });
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests_21_mt300 {
+    use super::*;
+
+    #[test]
+    fn test_field21a_parse() {
+        let field = Field21A::parse("456").unwrap();
+        assert_eq!(field.reference, "456");
+        assert_eq!(field.to_swift_string(), ":21A:456");
+
+        // T26 rules
+        assert!(Field21A::parse("/REF").is_err());
+        assert!(Field21A::parse("REF/").is_err());
+        assert!(Field21A::parse("RE//F").is_err());
+        assert!(Field21A::parse(&"A".repeat(17)).is_err());
+    }
+
+    #[test]
+    fn test_field21f_g_parse() {
+        assert!(Field21F::parse("LIABILITY1").is_ok());
+        assert!(Field21F::parse("LI//ABILITY").is_err());
+        assert!(Field21G::parse("BRKREF123").is_ok());
+        assert_eq!(
+            Field21G::parse("BRKREF123").unwrap().to_swift_string(),
+            ":21G:BRKREF123"
+        );
+    }
+
+    #[test]
+    fn test_field21h_parse() {
+        let field = Field21H::parse("ROLL/789").unwrap();
+        assert_eq!(field.event_type, "ROLL");
+        assert_eq!(field.reference, "789");
+        assert_eq!(field.to_swift_string(), ":21H:ROLL/789");
+
+        for code in FIELD21H_EVENT_CODES {
+            assert!(Field21H::parse(&format!("{}/REF", code)).is_ok());
+        }
+        assert!(Field21H::parse("XXXX/REF").is_err());
+        assert!(Field21H::parse("ROLL").is_err());
+        assert!(Field21H::parse("ROLL//REF").is_err());
+    }
+}
