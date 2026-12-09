@@ -1,0 +1,81 @@
+{
+    "variables": {
+        "sender_bic": {"fake": ["bic8"]},
+        "receiver_bic": {"fake": ["bic8"]},
+        "delivery_agent": "BOFMCAM2",
+        "receiving_agent_1": "NOSCCATTMTL",
+        "receiving_agent_2": "ROYCCAT2MIC",
+        "transaction_ref": {"cat": ["SPL", 1000000000]},
+        "rate": 2.2171,
+        "trade_date": {"fake": ["date", "%Y-%m-%d"]},
+        "value_date": {"fake": ["date", "%Y-%m-%d"]}
+    },
+    "schema": {
+        "basic_header": {
+            "application_id": "F",
+            "service_id": "01",
+            "logical_terminal": {"cat": [{"var": "sender_bic"}, "XXXX"]},
+            "sender_bic": {"var": "sender_bic"},
+            "session_number": "0001",
+            "sequence_number": "000001"
+        },
+        "application_header": {
+            "direction": "I",
+            "message_type": "300",
+            "destination_address": {"cat": [{"var": "receiver_bic"}, "XXXX"]},
+            "receiver_bic": {"var": "receiver_bic"},
+            "priority": "N"
+        },
+        "message_type": "300",
+        "fields": {
+            "15A": {},
+            "20": {"reference": {"var": "transaction_ref"}},
+            "22A": {"operation_type": "NEWT"},
+            "22C": {
+                "party_code_1": "BEBEBB",
+                "reference_code": "2171",
+                "party_code_2": "CRESZZ"
+            },
+            "17U": {"indicator": "Y"},
+            "82A": {"bic": {"var": "sender_bic"}},
+            "87A": {"bic": {"var": "receiver_bic"}},
+            "15B": {},
+            "30T": {"trade_date": {"var": "trade_date"}},
+            "30V": {"value_date": {"var": "value_date"}},
+            "36": {"rate": {"var": "rate"}},
+            "b1": {
+                "32B": {"currency": "GBP", "amount": 100000},
+                "57A": {"bic": "MIDLGB22"}
+            },
+            "b2": {
+                "33B": {"currency": "CAD", "amount": 221710},
+                "57J": {"lines": ["/NOSI/NONE"]}
+            },
+            "sequence_c": {
+                "15C": {},
+                "24D": {
+                    "method": "TELX",
+                    "additional_information": "FX DESK"
+                }
+            },
+            "sequence_d": {
+                "15D": {},
+                "settlements": [
+                    {
+                        "17A": {"indicator": "N"},
+                        "32B": {"currency": "CAD", "amount": 100000},
+                        "53A": {"bic": {"var": "delivery_agent"}},
+                        "57A": {"bic": {"var": "receiving_agent_1"}}
+                    },
+                    {
+                        "17A": {"indicator": "N"},
+                        "32B": {"currency": "CAD", "amount": 121710},
+                        "53A": {"bic": {"var": "delivery_agent"}},
+                        "57A": {"bic": {"var": "receiving_agent_2"}}
+                    }
+                ],
+                "16A": {"number": 2}
+            }
+        }
+    }
+}

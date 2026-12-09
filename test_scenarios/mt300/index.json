@@ -1,0 +1,10 @@
+{
+    "message_type": "MT300",
+    "description": "Foreign Exchange Confirmation",
+    "scenarios": [
+        {"file": "standard.json", "description": "Standard spot FX confirmation between two banks"},
+        {"file": "ndf_open.json", "description": "NDF opening confirmation with settlement rate source"},
+        {"file": "broker.json", "description": "Brokered FX confirmation with sequence C"},
+        {"file": "split_settlement.json", "description": "Forward FX confirmation with split settlement"}
+    ]
+}

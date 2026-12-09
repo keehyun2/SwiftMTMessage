@@ -1,0 +1,62 @@
+{
+    "variables": {
+        "sender_bic": {"fake": ["bic8"]},
+        "receiver_bic": {"fake": ["bic8"]},
+        "deliverable_agent": "BANDUS33",
+        "transaction_ref": {"cat": ["NDF", 1000000000]},
+        "rate": 0.27181,
+        "trade_date": {"fake": ["date", "%Y-%m-%d"]},
+        "value_date": {"fake": ["date", "%Y-%m-%d"]},
+        "valuation_date": {"fake": ["date", "%Y-%m-%d"]}
+    },
+    "schema": {
+        "basic_header": {
+            "application_id": "F",
+            "service_id": "01",
+            "logical_terminal": {"cat": [{"var": "sender_bic"}, "XXXX"]},
+            "sender_bic": {"var": "sender_bic"},
+            "session_number": "0001",
+            "sequence_number": "000001"
+        },
+        "application_header": {
+            "direction": "I",
+            "message_type": "300",
+            "destination_address": {"cat": [{"var": "receiver_bic"}, "XXXX"]},
+            "receiver_bic": {"var": "receiver_bic"},
+            "priority": "N"
+        },
+        "message_type": "300",
+        "fields": {
+            "15A": {},
+            "20": {"reference": {"var": "transaction_ref"}},
+            "22A": {"operation_type": "NEWT"},
+            "22C": {
+                "party_code_1": "BANA2L",
+                "reference_code": "7181",
+                "party_code_2": "BIGCFF"
+            },
+            "82A": {"bic": {"var": "sender_bic"}},
+            "87A": {"bic": {"var": "receiver_bic"}},
+            "77H": {
+                "agreement_type": "ISDA"
+            },
+            "17F": {"indicator": "Y"},
+            "17O": {"indicator": "Y"},
+            "32E": {"currency": "USD"},
+            "30U": {"valuation_date": {"var": "valuation_date"}},
+            "14S": [{"rate_source": "EMT00"}],
+            "15B": {},
+            "30T": {"trade_date": {"var": "trade_date"}},
+            "30V": {"value_date": {"var": "value_date"}},
+            "36": {"rate": {"var": "rate"}},
+            "b1": {
+                "32B": {"currency": "USD", "amount": 27181000},
+                "57A": {"bic": {"var": "deliverable_agent"}}
+            },
+            "b2": {
+                "33B": {"currency": "BRL", "amount": 100000000},
+                "57J": {"lines": ["/NOSI/NDFS"]}
+            }
+        }
+    }
+}

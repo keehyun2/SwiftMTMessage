@@ -1,0 +1,66 @@
+{
+    "variables": {
+        "sender_bic": {"fake": ["bic8"]},
+        "receiver_bic": {"fake": ["bic8"]},
+        "broker_bic": "HBUTHKHH",
+        "receiving_agent_bought": "MIDLGB22",
+        "receiving_agent_sold": "CHASUS33",
+        "transaction_ref": {"cat": ["BRK", 1000000000]},
+        "rate": 1.4431,
+        "trade_date": {"fake": ["date", "%Y-%m-%d"]},
+        "value_date": {"fake": ["date", "%Y-%m-%d"]},
+        "commission": 200
+    },
+    "schema": {
+        "basic_header": {
+            "application_id": "F",
+            "service_id": "01",
+            "logical_terminal": {"cat": [{"var": "sender_bic"}, "XXXX"]},
+            "sender_bic": {"var": "sender_bic"},
+            "session_number": "0001",
+            "sequence_number": "000001"
+        },
+        "application_header": {
+            "direction": "I",
+            "message_type": "300",
+            "destination_address": {"cat": [{"var": "receiver_bic"}, "XXXX"]},
+            "receiver_bic": {"var": "receiver_bic"},
+            "priority": "N"
+        },
+        "message_type": "300",
+        "fields": {
+            "15A": {},
+            "20": {"reference": {"var": "transaction_ref"}},
+            "22A": {"operation_type": "NEWT"},
+            "94A": {"scope": "BROK"},
+            "22C": {
+                "party_code_1": "BANBLT",
+                "reference_code": "4431",
+                "party_code_2": "INSALO"
+            },
+            "82A": {"bic": {"var": "receiver_bic"}},
+            "87A": {"bic": {"var": "sender_bic"}},
+            "15B": {},
+            "30T": {"trade_date": {"var": "trade_date"}},
+            "30V": {"value_date": {"var": "value_date"}},
+            "36": {"rate": {"var": "rate"}},
+            "b1": {
+                "32B": {"currency": "GBP", "amount": 10000000},
+                "57A": {"bic": {"var": "receiving_agent_bought"}}
+            },
+            "b2": {
+                "33B": {"currency": "USD", "amount": 14431000},
+                "57A": {"bic": {"var": "receiving_agent_sold"}}
+            },
+            "sequence_c": {
+                "15C": {},
+                "24D": {
+                    "method": "BROK",
+                    "additional_information": "VOICE"
+                },
+                "88A": {"bic": {"var": "broker_bic"}},
+                "71F": {"currency": "GBP", "amount": {"var": "commission"}}
+            }
+        }
+    }
+}
