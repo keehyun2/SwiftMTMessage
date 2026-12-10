@@ -303,5 +303,21 @@ mod tests {
 
         let f_j = Field87PartyADJ::parse_with_variant("/NAME/BANK B", Some("J"), None).unwrap();
         assert!(matches!(f_j, Field87PartyADJ::J(_)));
+
+        // Option D with party identifiers and edge cases
+        for input in [
+            "/12345678\nBANK B",
+            "/C/12345\nBANK B",
+            "//CH123456\nBANK B",
+        ] {
+            let f = Field87PartyADJ::parse_with_variant(input, Some("D"), None).unwrap();
+            assert!(matches!(f, Field87PartyADJ::D(_)));
+            assert_eq!(f.to_swift_string(), format!(":87D:{}", input));
+        }
+
+        assert!(Field87PartyADJ::parse_with_variant("/12345678", Some("D"), None).is_err());
+        assert!(Field87PartyADJ::parse_with_variant("1\n2\n3\n4\n5", Some("D"), None).is_err());
+        assert!(Field87PartyADJ::parse_with_variant(&"A".repeat(36), Some("D"), None).is_err());
+        assert!(Field87PartyADJ::parse_with_variant("CITICHZZ", Some("B"), None).is_err());
     }
 }

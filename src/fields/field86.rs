@@ -365,5 +365,25 @@ mod tests {
             Field86Intermediary2::parse_with_variant("/NAME/INTERM TWO", Some("J"), None).unwrap();
         assert!(matches!(f_j, Field86Intermediary2::J(_)));
         assert_eq!(f_j.to_swift_string(), ":86J:/NAME/INTERM TWO");
+
+        // Option D with party identifiers and edge cases
+        for input in [
+            "/12345678\nINTERM BANK 2",
+            "/C/12345\nINTERM BANK 2",
+            "//CH123456\nINTERM BANK 2",
+        ] {
+            let f = Field86Intermediary2::parse_with_variant(input, Some("D"), None).unwrap();
+            assert!(matches!(f, Field86Intermediary2::D(_)));
+            assert_eq!(f.to_swift_string(), format!(":86D:{}", input));
+        }
+
+        assert!(Field86Intermediary2::parse_with_variant("/12345678", Some("D"), None).is_err());
+        assert!(
+            Field86Intermediary2::parse_with_variant("1\n2\n3\n4\n5", Some("D"), None).is_err()
+        );
+        assert!(
+            Field86Intermediary2::parse_with_variant(&"A".repeat(36), Some("D"), None).is_err()
+        );
+        assert!(Field86Intermediary2::parse_with_variant("CITIUS33", Some("B"), None).is_err());
     }
 }

@@ -444,6 +444,18 @@ pub fn format_swift_amount_for_currency(amount: f64, currency: &str) -> String {
     format_swift_amount(amount, decimals as usize)
 }
 
+/// Format amount for SWIFT output with currency-specific decimal precision,
+/// always preserving a comma separator even for zero-decimal currencies
+/// (required by fields with mandatory decimal comma under T40/T43).
+pub fn format_swift_amount_for_currency_with_comma(amount: f64, currency: &str) -> String {
+    let formatted = format_swift_amount_for_currency(amount, currency);
+    if formatted.contains(',') {
+        formatted
+    } else {
+        format!("{},", formatted)
+    }
+}
+
 /// Parse date in YYMMDD format
 pub fn parse_date_yymmdd(input: &str) -> Result<NaiveDate, ParseError> {
     if input.len() != 6 {
@@ -873,5 +885,25 @@ mod tests {
         // EUR (2 decimals)
         assert_eq!(format_swift_amount_for_currency(5000.00, "EUR"), "5000,00");
         assert_eq!(format_swift_amount_for_currency(250.75, "EUR"), "250,75");
+    }
+
+    #[test]
+    fn test_format_swift_amount_for_currency_with_comma() {
+        assert_eq!(
+            format_swift_amount_for_currency_with_comma(1234.56, "USD"),
+            "1234,56"
+        );
+        assert_eq!(
+            format_swift_amount_for_currency_with_comma(1500000.0, "JPY"),
+            "1500000,"
+        );
+        assert_eq!(
+            format_swift_amount_for_currency_with_comma(0.0, "KRW"),
+            "0,"
+        );
+        assert_eq!(
+            format_swift_amount_for_currency_with_comma(123.456, "BHD"),
+            "123,456"
+        );
     }
 }

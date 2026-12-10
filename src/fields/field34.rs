@@ -266,7 +266,10 @@ impl SwiftField for Field34C {
                 format!("{},", s)
             }
         } else {
-            super::swift_utils::format_swift_amount_for_currency(self.amount, &self.currency)
+            super::swift_utils::format_swift_amount_for_currency_with_comma(
+                self.amount,
+                &self.currency,
+            )
         };
         format!(
             ":34C:{}/{}{}{}",
@@ -363,7 +366,10 @@ impl SwiftField for Field34E {
             ":34E:{}{}{}",
             sign,
             self.currency,
-            super::swift_utils::format_swift_amount_for_currency(self.amount, &self.currency)
+            super::swift_utils::format_swift_amount_for_currency_with_comma(
+                self.amount,
+                &self.currency
+            )
         )
     }
 }
@@ -441,5 +447,24 @@ mod tests_34c_mt300 {
         assert!(Field34E::parse("CHF210000").is_err());
         assert!(Field34E::parse("USD-10,00").is_err());
         assert!(Field34E::parse("US10,00").is_err());
+
+        // Zero-decimal (JPY) and 3-decimal (KWD) round-trip
+        let c_jpy = Field34C::parse("CHAR/JPY5000,").unwrap();
+        assert_eq!(c_jpy.to_swift_string(), ":34C:CHAR/JPY5000,");
+
+        let e_jpy = Field34E::parse("JPY210000,").unwrap();
+        assert_eq!(e_jpy.to_swift_string(), ":34E:JPY210000,");
+        assert_eq!(Field34E::parse("JPY210000,").unwrap(), e_jpy);
+
+        let e_neg_jpy = Field34E::parse("NJPY210000,").unwrap();
+        assert_eq!(e_neg_jpy.to_swift_string(), ":34E:NJPY210000,");
+
+        let e_zero_jpy = Field34E::parse("JPY0,").unwrap();
+        assert_eq!(e_zero_jpy.to_swift_string(), ":34E:JPY0,");
+        assert!(Field34E::parse("NJPY0,").is_err());
+
+        let e_kwd = Field34E::parse("KWD100,125").unwrap();
+        assert_eq!(e_kwd.to_swift_string(), ":34E:KWD100,125");
+        assert!(Field34E::parse("KWD100,1255").is_err());
     }
 }

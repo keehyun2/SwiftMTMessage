@@ -1125,7 +1125,7 @@ impl MT320 {
     pub fn validate_network_rules(&self, stop_on_first_error: bool) -> Vec<SwiftValidationError> {
         let mut all_errors = Vec::new();
 
-        let checks: [fn(&MT320) -> Option<SwiftValidationError>; 13] = [
+        let checks: [fn(&MT320) -> Option<SwiftValidationError>; 14] = [
             MT320::validate_c1_related_reference,
             MT320::validate_c2_contract_number,
             MT320::validate_c3_event_amount_and_interest_date,
@@ -1139,6 +1139,7 @@ impl MT320 {
             MT320::validate_c11_and_d96_sequence_i,
             MT320::validate_t36_operation_type,
             MT320::validate_t22_common_reference_rate,
+            MT320::validate_t14_zero_signs,
         ];
 
         for check in checks {
@@ -1148,10 +1149,6 @@ impl MT320 {
                     return all_errors;
                 }
             }
-        }
-
-        if let Some(error) = self.validate_t14_zero_signs() {
-            all_errors.push(error);
         }
 
         all_errors
@@ -1922,5 +1919,538 @@ ZURICH DESK\r\n\
         let neg_rate = EXAMPLE_1_CONF_BORROWER.replace(":37G:4,2", ":37G:N4,2");
         let msg = MT320::parse_from_block4(&neg_rate).unwrap();
         assert!(msg.validate_network_rules(false).is_empty());
+    }
+
+    #[test]
+    fn test_mrg_example_4_floating_rate_loan() {
+        // MRG Example 4, Message 1: Floating Rate Loan Opening Confirmation
+        let msg1_raw = "\
+:15A:\r\n\
+:20:FLT456789\r\n\
+:22A:NEWT\r\n\
+:22B:CONF\r\n\
+:22C:BANALL0000BANBPP\r\n\
+:82A:BANALULL\r\n\
+:87A:BANBFRPP\r\n\
+:77D:/FLTR/\r\n\
+:15B:\r\n\
+:17R:L\r\n\
+:30T:20080104\r\n\
+:30V:20080107\r\n\
+:30P:20080207\r\n\
+:32B:EUR5000000,\r\n\
+:30X:20080207\r\n\
+:34E:EUR0,\r\n\
+:37G:0,\r\n\
+:14D:ACT/365\r\n\
+:15C:\r\n\
+:57A:BANALULL\r\n\
+:15D:\r\n\
+:57A:BANALULL";
+
+        let msg1 = MT320::parse_from_block4(msg1_raw).unwrap();
+        assert!(msg1.validate_network_rules(false).is_empty());
+        assert_eq!(msg1.field_34e.amount, 0.0);
+        assert_eq!(msg1.field_37g.rate, 0.0);
+        let reparsed = MT320::parse_from_block4(&msg1.to_mt_string()).unwrap();
+        assert_eq!(msg1, reparsed);
+        let from_json: MT320 =
+            serde_json::from_str(&serde_json::to_string(&msg1).unwrap()).unwrap();
+        assert_eq!(msg1, from_json);
+
+        // MRG Example 4, Message 2: Floating Rate Loan Maturity Confirmation
+        // Note: MRG p.498 prints 22C as BANALL0000BANBPP (copy-paste from opening);
+        // with 37G:3,7541, T22 expects 7541 (BANALL7541BANBPP).
+        let msg2_valid_raw = "\
+:15A:\r\n\
+:20:FLT456790\r\n\
+:21:FLT456789\r\n\
+:22A:NEWT\r\n\
+:22B:MATU\r\n\
+:22C:BANALL7541BANBPP\r\n\
+:82A:BANALULL\r\n\
+:87A:BANBFRPP\r\n\
+:77D:/FLTR/\r\n\
+:15B:\r\n\
+:17R:L\r\n\
+:30T:20080104\r\n\
+:30V:20080107\r\n\
+:30P:20080207\r\n\
+:32B:EUR5000000,\r\n\
+:32H:NEUR5015942,\r\n\
+:34E:NEUR15942,\r\n\
+:37G:3,7541\r\n\
+:14D:ACT/365\r\n\
+:15C:\r\n\
+:57A:BANALULL\r\n\
+:15D:\r\n\
+:57A:BANALULL";
+
+        let msg2 = MT320::parse_from_block4(msg2_valid_raw).unwrap();
+        assert!(msg2.validate_network_rules(false).is_empty());
+        let reparsed2 = MT320::parse_from_block4(&msg2.to_mt_string()).unwrap();
+        assert_eq!(msg2, reparsed2);
+        let from_json2: MT320 =
+            serde_json::from_str(&serde_json::to_string(&msg2).unwrap()).unwrap();
+        assert_eq!(msg2, from_json2);
+
+        // Verify MRG p.498 0000 reference triggers T22 when 37G is 3,7541
+        let msg2_typo = MT320::parse_from_block4(
+            &msg2_valid_raw.replace(":22C:BANALL7541BANBPP", ":22C:BANALL0000BANBPP"),
+        )
+        .unwrap();
+        assert!(
+            msg2_typo
+                .validate_network_rules(false)
+                .iter()
+                .any(|e| e.error_code() == "T22")
+        );
+    }
+
+    #[test]
+    fn test_zero_decimal_jpy_and_three_decimal_kwd_roundtrips() {
+        let jpy_full = "\
+:15A:\r\n\
+:20:JPY320REF01\r\n\
+:21:JPY320ORIG1\r\n\
+:22A:NEWT\r\n\
+:94A:BROK\r\n\
+:22B:ROLL\r\n\
+:22C:ANYBBB0125SAVEZZ\r\n\
+:82A:BSUIFRPP\r\n\
+:87A:CITICHZZ\r\n\
+:15B:\r\n\
+:17R:B\r\n\
+:30T:20260613\r\n\
+:30V:20260618\r\n\
+:30P:20261218\r\n\
+:32B:JPY100000000,\r\n\
+:32H:JPY5000000,\r\n\
+:30X:20260918\r\n\
+:34E:JPY312500,\r\n\
+:37G:1,25\r\n\
+:14D:ACT/365\r\n\
+:15C:\r\n\
+:57A:CITICHZZ\r\n\
+:15D:\r\n\
+:57A:BSUICH22\r\n\
+:15G:\r\n\
+:37L:20,\r\n\
+:33B:JPY250000,\r\n\
+:36:0,0065\r\n\
+:33E:JPY62500,\r\n\
+:15H:\r\n\
+:88A:HBUTHKHH\r\n\
+:71F:JPY15000,\r\n\
+:34C:CHAR/JPY3000,\r\n\
+:15I:\r\n\
+:18A:1\r\n\
+:30F:20260618\r\n\
+:32H:JPY10000,\r\n\
+:57A:CITICHZZ";
+
+        let jpy_msg = MT320::parse_from_block4(jpy_full).unwrap();
+        assert!(jpy_msg.validate_network_rules(false).is_empty());
+        let mt_str = jpy_msg.to_mt_string();
+        assert!(mt_str.contains(":32H:JPY5000000,\r\n"));
+        assert!(mt_str.contains(":34E:JPY312500,\r\n"));
+        assert!(mt_str.contains(":33E:JPY62500,\r\n"));
+        assert!(mt_str.contains(":34C:CHAR/JPY3000,\r\n"));
+        assert!(mt_str.contains(":32H:JPY10000,\r\n"));
+        let reparsed = MT320::parse_from_block4(&mt_str).unwrap();
+        assert_eq!(jpy_msg, reparsed);
+        let from_json: MT320 =
+            serde_json::from_str(&serde_json::to_string(&jpy_msg).unwrap()).unwrap();
+        assert_eq!(jpy_msg, from_json);
+
+        // 3-decimal currency (KWD) round-trip across 32B/32H/34E/33B/33E/71F/34C/Seq I 32H
+        let kwd_full = jpy_full
+            .replace("JPY100000000,", "KWD100000,125")
+            .replace("JPY5000000,", "KWD5000,250")
+            .replace("JPY312500,", "KWD312,500")
+            .replace("JPY250000,", "KWD250,125")
+            .replace("JPY62500,", "KWD62,500")
+            .replace("JPY15000,", "KWD15,250")
+            .replace("JPY3000,", "KWD3,125")
+            .replace("JPY10000,", "KWD10,500");
+        let kwd_msg = MT320::parse_from_block4(&kwd_full).unwrap();
+        assert!(kwd_msg.validate_network_rules(false).is_empty());
+        let reparsed_kwd = MT320::parse_from_block4(&kwd_msg.to_mt_string()).unwrap();
+        assert_eq!(kwd_msg, reparsed_kwd);
+    }
+
+    #[test]
+    fn test_parsed_swift_message_full_roundtrip() {
+        let full = format!(
+            "{{1:F01BSUIFRPPXXXX0001000001}}{{2:I320CITICHZZXXXXN}}{{4:\r\n{}\r\n-}}",
+            EXAMPLE_2_ROLL_BORROWER
+        );
+        let parsed = SwiftParser::parse_auto(&full).unwrap();
+        assert_eq!(parsed.message_type(), "320");
+        assert!(parsed.validate().is_valid);
+
+        let json_val = serde_json::to_value(&parsed).unwrap();
+        assert_eq!(json_val["mt_type"], "320");
+        let parsed_back: crate::ParsedSwiftMessage = serde_json::from_value(json_val).unwrap();
+        let mt320_msg = parsed_back.into_mt320().unwrap();
+        let regenerated = mt320_msg.to_mt_message();
+        let reparsed = SwiftParser::parse_auto(&regenerated).unwrap();
+        assert_eq!(reparsed.message_type(), "320");
+        assert_eq!(reparsed.as_mt320().unwrap().fields, mt320_msg.fields);
+    }
+
+    #[cfg(feature = "jsonschema")]
+    #[test]
+    fn test_mt320_json_schema_generation() {
+        let schema = schemars::schema_for!(crate::SwiftMessage<MT320>);
+        let val = serde_json::to_value(&schema).unwrap();
+        let s = serde_json::to_string(&val).unwrap();
+        assert!(s.contains("MT320"));
+        for key in [
+            "22B",
+            "17R",
+            "37G",
+            "14D",
+            "sequence_c",
+            "sequence_d",
+            "sequence_g",
+            "sequence_h",
+            "sequence_i",
+        ] {
+            assert!(s.contains(key), "JSON schema missing property {}", key);
+        }
+    }
+
+    #[test]
+    fn test_negative_parser_and_malformed_inputs() {
+        // Disallowed party options for MT320
+        for (old, bad) in [
+            (":82A:BSUIFRPP", ":82B:BSUIFRPP"),
+            (":87A:CITICHZZ", ":87B:CITICHZZ"),
+            (":82A:BSUIFRPP", ":82A:BSUIFRPP\r\n:83B:FUNDGB21"),
+            (":53A:BSUICH22", ":53B:/12345"),
+            (":57A:CITICHZZ", ":56C:/12345\r\n:57A:CITICHZZ"),
+            (":57A:CITICHZZ", ":57B:/12345"),
+            (":57A:CITICHZZ", ":57C:/12345"),
+            (":57A:CITICHZZ", ":57A:CITICHZZ\r\n:58B:/12345"),
+            (
+                ":57A:CITICHZZ",
+                ":56A:UBSWCHZH\r\n:86B:/12345\r\n:57A:CITICHZZ",
+            ),
+        ] {
+            let bad_msg = EXAMPLE_1_CONF_BORROWER.replace(old, bad);
+            assert!(
+                MT320::parse_from_block4(&bad_msg).is_err(),
+                "Expected parse error for {}",
+                bad
+            );
+        }
+
+        // Disallowed 88B in Sequence H
+        let bad_88b = format!("{}\r\n:15H:\r\n:88B:/12345", EXAMPLE_1_CONF_BORROWER);
+        assert!(MT320::parse_from_block4(&bad_88b).is_err());
+
+        // Sequence I must NOT accept 58A (MRG p.415)
+        let seq_i_with_58a = format!(
+            "{}\r\n:15I:\r\n:18A:1\r\n:30F:20080918\r\n:32H:CHF500,\r\n:57A:CITICHZZ\r\n:58A:BSUIFRPP",
+            EXAMPLE_1_CONF_BORROWER
+        );
+        assert!(MT320::parse_from_block4(&seq_i_with_58a).is_err());
+
+        // Missing mandatory sequences / mandatory 57a / trailing unknown field
+        assert!(
+            MT320::parse_from_block4(&EXAMPLE_1_CONF_BORROWER.replace(":15B:", ":99Z:X")).is_err()
+        );
+        assert!(
+            MT320::parse_from_block4(&EXAMPLE_1_CONF_BORROWER.replace(":15C:", ":99Z:X")).is_err()
+        );
+        assert!(
+            MT320::parse_from_block4(&EXAMPLE_1_CONF_BORROWER.replace(":15D:", ":99Z:X")).is_err()
+        );
+        assert!(
+            MT320::parse_from_block4(&EXAMPLE_1_CONF_BORROWER.replace(":57A:CITICHZZ\r\n", ""))
+                .is_err()
+        );
+        assert!(
+            MT320::parse_from_block4(&format!("{}\r\n:79:TRAILING", EXAMPLE_1_CONF_BORROWER))
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn test_field_77d_codes_and_exhaustive_network_rules() {
+        // Field 77D recognized MT320 codes
+        for code in ["/FIDU/", "/FLTR/", "/TBIL/", "/WITH/"] {
+            let raw = EXAMPLE_1_CONF_BORROWER.replace(":15B:", &format!(":77D:{}\r\n:15B:", code));
+            let msg = MT320::parse_from_block4(&raw).unwrap();
+            assert!(msg.validate_network_rules(false).is_empty());
+        }
+
+        // C1 (D70): CONF+NEWT with 21 is ok; CONF+CANC/DUPL without 21 -> D70; MATU+NEWT without 21 -> D70
+        let conf_newt_with_21 =
+            EXAMPLE_1_CONF_BORROWER.replace(":20:LD000618", ":20:LD000618\r\n:21:ORIGREF1");
+        assert!(
+            MT320::parse_from_block4(&conf_newt_with_21)
+                .unwrap()
+                .validate_network_rules(false)
+                .is_empty()
+        );
+        for op in ["CANC", "DUPL"] {
+            let raw = EXAMPLE_1_CONF_BORROWER.replace(":22A:NEWT", &format!(":22A:{}", op));
+            assert!(
+                MT320::parse_from_block4(&raw)
+                    .unwrap()
+                    .validate_network_rules(false)
+                    .iter()
+                    .any(|e| e.error_code() == "D70")
+            );
+        }
+        let matu_no_21 = EXAMPLE_3_MATU_BORROWER.replace(":21:LD010618\r\n", "");
+        assert!(
+            MT320::parse_from_block4(&matu_no_21)
+                .unwrap()
+                .validate_network_rules(false)
+                .iter()
+                .any(|e| e.error_code() == "D70")
+        );
+
+        // C2 (D72): BILA without 21N is ok
+        let bila_no_21n = EXAMPLE_1_CONF_BORROWER.replace(":22A:NEWT", ":22A:NEWT\r\n:94A:BILA");
+        assert!(
+            MT320::parse_from_block4(&bila_no_21n)
+                .unwrap()
+                .validate_network_rules(false)
+                .is_empty()
+        );
+
+        // C3 (D56): ROLL without 30X -> D56
+        let roll_no_30x = EXAMPLE_2_ROLL_BORROWER.replace(":30X:20081218\r\n", "");
+        assert!(
+            MT320::parse_from_block4(&roll_no_30x)
+                .unwrap()
+                .validate_network_rules(false)
+                .iter()
+                .any(|e| e.error_code() == "D56")
+        );
+
+        // C4 (D57): MATU+B zero ok; ROLL+B negative ok; ROLL+L positive/zero ok
+        let matu_b_zero = EXAMPLE_3_MATU_BORROWER.replace(":32H:CHF4084000,", ":32H:CHF0,");
+        assert!(
+            MT320::parse_from_block4(&matu_b_zero)
+                .unwrap()
+                .validate_network_rules(false)
+                .is_empty()
+        );
+        let roll_b_neg = EXAMPLE_2_ROLL_BORROWER.replace(":32H:CHF1000000,", ":32H:NCHF1000000,");
+        assert!(
+            MT320::parse_from_block4(&roll_b_neg)
+                .unwrap()
+                .validate_network_rules(false)
+                .is_empty()
+        );
+        let roll_l_pos = EXAMPLE_2_ROLL_LENDER.replace(":32H:NCHF1000000,", ":32H:CHF1000000,");
+        assert!(
+            MT320::parse_from_block4(&roll_l_pos)
+                .unwrap()
+                .validate_network_rules(false)
+                .is_empty()
+        );
+        let roll_l_zero = EXAMPLE_2_ROLL_LENDER.replace(":32H:NCHF1000000,", ":32H:CHF0,");
+        assert!(
+            MT320::parse_from_block4(&roll_l_zero)
+                .unwrap()
+                .validate_network_rules(false)
+                .is_empty()
+        );
+
+        // C6 (D60): CONF with 30F + 38J:D030 ok
+        let conf_30f_38j = EXAMPLE_1_CONF_BORROWER
+            .replace(":14D:360/360", ":14D:360/360\r\n:30F:20080918\r\n:38J:D030");
+        assert!(
+            MT320::parse_from_block4(&conf_30f_38j)
+                .unwrap()
+                .validate_network_rules(false)
+                .is_empty()
+        );
+
+        // C7 (E35): 86a without 56a across ALL 5 sequences (C, D, E, F, I)
+        let bad_d =
+            EXAMPLE_1_CONF_BORROWER.replace(":57A:BSUICH22", ":86A:DEUTDEFF\r\n:57A:BSUICH22");
+        assert!(
+            MT320::parse_from_block4(&bad_d)
+                .unwrap()
+                .validate_network_rules(false)
+                .iter()
+                .any(|e| e.error_code() == "E35")
+        );
+        for seq_tag in ["15E", "15F"] {
+            let bad_ef = format!(
+                "{}\r\n:{}: \r\n:86A:DEUTDEFF\r\n:57A:CITICHZZ",
+                EXAMPLE_1_CONF_BORROWER, seq_tag
+            )
+            .replace(": \r\n", ":\r\n");
+            assert!(
+                MT320::parse_from_block4(&bad_ef)
+                    .unwrap()
+                    .validate_network_rules(false)
+                    .iter()
+                    .any(|e| e.error_code() == "E35")
+            );
+        }
+        let bad_i = format!(
+            "{}\r\n:15I:\r\n:18A:1\r\n:30F:20080918\r\n:32H:CHF500,\r\n:86A:DEUTDEFF\r\n:57A:CITICHZZ",
+            EXAMPLE_1_CONF_BORROWER
+        );
+        assert!(
+            MT320::parse_from_block4(&bad_i)
+                .unwrap()
+                .validate_network_rules(false)
+                .iter()
+                .any(|e| e.error_code() == "E35")
+        );
+
+        // C8 (D74): AGNT+71F -> D74, BILA+71F -> D74, BILA+88A without 71F -> ok, BROK+88A+71F -> ok
+        for scope in ["AGNT", "BILA"] {
+            let with_71f = format!(
+                "{}\r\n:15H:\r\n:71F:CHF100,",
+                EXAMPLE_1_CONF_BORROWER
+                    .replace(":22A:NEWT", &format!(":22A:NEWT\r\n:94A:{}", scope))
+                    .replace(
+                        ":22C:BSUIPP0042CITIZZ",
+                        ":22C:BSUIPP0042CITIZZ\r\n:21N:CON1"
+                    )
+            );
+            assert!(
+                MT320::parse_from_block4(&with_71f)
+                    .unwrap()
+                    .validate_network_rules(false)
+                    .iter()
+                    .any(|e| e.error_code() == "D74")
+            );
+        }
+        let bila_with_88a = format!("{}\r\n:15H:\r\n:88A:HBUTHKHH", bila_no_21n);
+        assert!(
+            MT320::parse_from_block4(&bila_with_88a)
+                .unwrap()
+                .validate_network_rules(false)
+                .is_empty()
+        );
+        let brok_with_71f = format!(
+            "{}\r\n:15H:\r\n:88A:HBUTHKHH\r\n:71F:CHF100,",
+            EXAMPLE_1_CONF_BORROWER.replace(":22A:NEWT", ":22A:NEWT\r\n:94A:BROK")
+        );
+        assert!(
+            MT320::parse_from_block4(&brok_with_71f)
+                .unwrap()
+                .validate_network_rules(false)
+                .is_empty()
+        );
+
+        // C9 (C02): mismatch in 32H (Seq B) and 71F (Seq H); non-C9 currencies (33E, 34C, Seq I 32H) ok
+        let bad_32h_ccy = EXAMPLE_3_MATU_BORROWER.replace(":32H:CHF4084000,", ":32H:EUR4084000,");
+        assert!(
+            MT320::parse_from_block4(&bad_32h_ccy)
+                .unwrap()
+                .validate_network_rules(false)
+                .iter()
+                .any(|e| e.error_code() == "C02")
+        );
+        let bad_71f_ccy = brok_with_71f.replace(":71F:CHF100,", ":71F:EUR100,");
+        assert!(
+            MT320::parse_from_block4(&bad_71f_ccy)
+                .unwrap()
+                .validate_network_rules(false)
+                .iter()
+                .any(|e| e.error_code() == "C02")
+        );
+        let cross_ccy_fees = format!(
+            "{}\r\n:15G:\r\n:37L:15,\r\n:33B:CHF178500,\r\n:36:1,1\r\n:33E:USD34650,\r\n:15H:\r\n:34C:CHAR/USD50,\r\n:15I:\r\n:18A:1\r\n:30F:20080618\r\n:32H:EUR200,\r\n:57A:CITICHZZ",
+            EXAMPLE_1_CONF_BORROWER
+        );
+        assert!(
+            MT320::parse_from_block4(&cross_ccy_fees)
+                .unwrap()
+                .validate_network_rules(false)
+                .is_empty()
+        );
+
+        // C10 (C98): :15H: with only 34C or only 72 is valid
+        for h_body in [":34C:CHAR/CHF50,", ":72:/TIME/1200"] {
+            let raw = format!("{}\r\n:15H:\r\n{}", EXAMPLE_1_CONF_BORROWER, h_body);
+            assert!(
+                MT320::parse_from_block4(&raw)
+                    .unwrap()
+                    .validate_network_rules(false)
+                    .is_empty()
+            );
+        }
+
+        // T22 rate derivation edge cases: 10,0 -> 0001, 0,05 -> 0005
+        let t22_10 = EXAMPLE_1_CONF_BORROWER
+            .replace(":22C:BSUIPP0042CITIZZ", ":22C:BSUIPP0001CITIZZ")
+            .replace(":37G:4,2", ":37G:10,");
+        assert!(
+            MT320::parse_from_block4(&t22_10)
+                .unwrap()
+                .validate_network_rules(false)
+                .is_empty()
+        );
+        let t22_005 = EXAMPLE_1_CONF_BORROWER
+            .replace(":22C:BSUIPP0042CITIZZ", ":22C:BSUIPP0005CITIZZ")
+            .replace(":37G:4,2", ":37G:0,05");
+        assert!(
+            MT320::parse_from_block4(&t22_005)
+                .unwrap()
+                .validate_network_rules(false)
+                .is_empty()
+        );
+
+        // T14 programmatic zero-with-N checks across 32H (Seq B), 34E, 37G, and Seq I 32H
+        let mut m = MT320::parse_from_block4(EXAMPLE_2_ROLL_BORROWER).unwrap();
+        m.field_32h.as_mut().unwrap().negative = true;
+        m.field_32h.as_mut().unwrap().amount = 0.0;
+        assert!(
+            m.validate_network_rules(false)
+                .iter()
+                .any(|e| e.error_code() == "T14")
+        );
+
+        let mut m = MT320::parse_from_block4(EXAMPLE_1_CONF_BORROWER).unwrap();
+        m.field_34e.negative = true;
+        m.field_34e.amount = 0.0;
+        assert!(
+            m.validate_network_rules(false)
+                .iter()
+                .any(|e| e.error_code() == "T14")
+        );
+
+        let mut m = MT320::parse_from_block4(EXAMPLE_1_CONF_BORROWER).unwrap();
+        m.field_37g.negative = true;
+        m.field_37g.rate = 0.0;
+        assert!(
+            m.validate_network_rules(false)
+                .iter()
+                .any(|e| e.error_code() == "T14")
+        );
+
+        let mut m = MT320::parse_from_block4(&cross_ccy_fees).unwrap();
+        m.sequence_i.as_mut().unwrap().payments[0]
+            .field_32h
+            .negative = true;
+        m.sequence_i.as_mut().unwrap().payments[0].field_32h.amount = 0.0;
+        assert!(
+            m.validate_network_rules(false)
+                .iter()
+                .any(|e| e.error_code() == "T14")
+        );
+
+        // stop_on_first_error: multi-violation message returns 1 vs >= 4 errors
+        let multi_bad = EXAMPLE_1_CONF_BORROWER
+            .replace(":22A:NEWT", ":22A:EXOP\r\n:94A:AGNT") // T36 + D70 + D72 + D74 (if 71F)
+            .replace(":34E:CHF210000,", ":34E:EUR210000,") // C02
+            .replace(":37G:4,2", ":37G:4,9"); // T22
+        let multi_msg = MT320::parse_from_block4(&multi_bad).unwrap();
+        assert_eq!(multi_msg.validate_network_rules(true).len(), 1);
+        assert!(multi_msg.validate_network_rules(false).len() >= 4);
     }
 }

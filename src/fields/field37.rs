@@ -298,6 +298,16 @@ mod tests {
         assert!(Field37G::parse(",5").is_err());
         assert!(Field37G::parse("-4,2").is_err());
         assert!(Field37G::parse("1234567890123").is_err());
+
+        // 12d length boundary & malformed variants
+        assert!(Field37G::parse("12345678901,").is_ok());
+        assert!(Field37G::parse("N12345678901,").is_ok());
+        assert!(Field37G::parse("N123456789012,").is_err());
+        assert!(Field37G::parse("1,2,3").is_err());
+        assert!(Field37G::parse("NN1,5").is_err());
+        assert!(Field37G::parse("1.5").is_err());
+        assert!(Field37G::parse("+1,5").is_err());
+        assert!(Field37G::parse("N").is_err());
     }
 
     #[test]
