@@ -1,0 +1,64 @@
+{
+    "variables": {
+        "sender_bic": {"fake": ["bic8"]},
+        "receiver_bic": {"fake": ["bic8"]},
+        "delivery_agent": "BSUICH22",
+        "receiving_agent_a": "CITICHZZ",
+        "receiving_agent_b": "BSUICH22",
+        "transaction_ref": {"cat": ["LD", 1000000000]},
+        "trade_date": {"fake": ["date", "%Y-%m-%d"]},
+        "value_date": {"fake": ["date", "%Y-%m-%d"]},
+        "maturity_date": {"fake": ["date", "%Y-%m-%d"]},
+        "next_interest_date": {"fake": ["date", "%Y-%m-%d"]}
+    },
+    "schema": {
+        "basic_header": {
+            "application_id": "F",
+            "service_id": "01",
+            "logical_terminal": {"cat": [{"var": "sender_bic"}, "XXXX"]},
+            "sender_bic": {"var": "sender_bic"},
+            "session_number": "0001",
+            "sequence_number": "000001"
+        },
+        "application_header": {
+            "direction": "I",
+            "message_type": "320",
+            "destination_address": {"cat": [{"var": "receiver_bic"}, "XXXX"]},
+            "receiver_bic": {"var": "receiver_bic"},
+            "priority": "N"
+        },
+        "message_type": "320",
+        "fields": {
+            "15A": {},
+            "20": {"reference": {"var": "transaction_ref"}},
+            "22A": {"operation_type": "NEWT"},
+            "22B": {"event_type": "CONF"},
+            "22C": {
+                "party_code_1": "BSUIPP",
+                "reference_code": "0042",
+                "party_code_2": "CITIZZ"
+            },
+            "82A": {"bic": {"var": "sender_bic"}},
+            "87A": {"bic": {"var": "receiver_bic"}},
+            "15B": {},
+            "17R": {"indicator": "B"},
+            "30T": {"trade_date": {"var": "trade_date"}},
+            "30V": {"value_date": {"var": "value_date"}},
+            "30P": {"maturity_date": {"var": "maturity_date"}},
+            "32B": {"currency": "CHF", "amount": 5000000},
+            "30X": {"next_interest_due_date": {"var": "next_interest_date"}},
+            "34E": {"negative": false, "currency": "CHF", "amount": 210000},
+            "37G": {"negative": false, "rate": 4.2},
+            "14D": {"day_count_fraction": "360/360"},
+            "sequence_c": {
+                "15C": {},
+                "53A": {"bic": {"var": "delivery_agent"}},
+                "57A": {"bic": {"var": "receiving_agent_a"}}
+            },
+            "sequence_d": {
+                "15D": {},
+                "57A": {"bic": {"var": "receiving_agent_b"}}
+            }
+        }
+    }
+}

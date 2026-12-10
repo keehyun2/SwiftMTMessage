@@ -15,8 +15,8 @@ use std::path::Path;
 
 use swift_mt_message::{
     MT101, MT103, MT104, MT107, MT110, MT111, MT112, MT190, MT191, MT192, MT196, MT199, MT200,
-    MT202, MT204, MT205, MT210, MT290, MT291, MT292, MT296, MT299, MT300, MT900, MT910, MT920,
-    MT935, MT940, MT941, MT942, MT950, SwiftMessage,
+    MT202, MT204, MT205, MT210, MT290, MT291, MT292, MT296, MT299, MT300, MT320, MT900, MT910,
+    MT920, MT935, MT940, MT941, MT942, MT950, SwiftMessage,
 };
 
 /// Plugin manifest structure
@@ -159,8 +159,8 @@ fn main() -> std::io::Result<()> {
     let message_types = [
         "MT101", "MT103", "MT104", "MT107", "MT110", "MT111", "MT112", "MT190", "MT191", "MT192",
         "MT196", "MT199", "MT200", "MT202", "MT204", "MT205", "MT210", "MT290", "MT291", "MT292",
-        "MT296", "MT299", "MT300", "MT900", "MT910", "MT920", "MT935", "MT940", "MT941", "MT942",
-        "MT950",
+        "MT296", "MT299", "MT300", "MT320", "MT900", "MT910", "MT920", "MT935", "MT940", "MT941",
+        "MT942", "MT950",
     ];
 
     // Step 1: Generate all JSON schemas
@@ -188,6 +188,7 @@ fn main() -> std::io::Result<()> {
     generate_schema::<SwiftMessage<MT296>>("MT296", output_dir)?;
     generate_schema::<SwiftMessage<MT299>>("MT299", output_dir)?;
     generate_schema::<SwiftMessage<MT300>>("MT300", output_dir)?;
+    generate_schema::<SwiftMessage<MT320>>("MT320", output_dir)?;
     generate_schema::<SwiftMessage<MT900>>("MT900", output_dir)?;
     generate_schema::<SwiftMessage<MT910>>("MT910", output_dir)?;
     generate_schema::<SwiftMessage<MT920>>("MT920", output_dir)?;
