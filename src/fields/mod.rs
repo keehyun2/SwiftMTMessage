@@ -43,6 +43,9 @@ pub use field16::*;
 pub mod field17;
 pub use field17::*;
 
+pub mod field18;
+pub use field18::*;
+
 pub mod field22;
 pub use field22::*;
 
@@ -148,6 +151,9 @@ pub use field36::*;
 
 pub mod field37;
 pub use field37::*;
+
+pub mod field38;
+pub use field38::*;
 
 pub mod field50;
 pub use field50::*;

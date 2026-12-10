@@ -275,6 +275,99 @@ impl SwiftField for Field34C {
     }
 }
 
+/// **Field 34E: Currency and Interest Amount**
+///
+/// Specifies the first, next, or final interest amount to be settled
+/// (MT320 sequence B). Positive amounts are paid by party A; negative
+/// amounts (sign `N`) are received by party A.
+///
+/// **Format:** `[N]3!a15d` (Sign)(Currency)(Amount)
+/// **Constraints:** T52 (ISO 4217 currency), C03/T40/T43 (decimals with
+/// mandatory comma), T14 (sign `N` not allowed when amount is zero).
+///
+/// **Example:**
+/// ```text
+/// :34E:CHF210000,
+/// :34E:NCHF210000,
+/// ```
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "jsonschema", derive(schemars::JsonSchema))]
+pub struct Field34E {
+    /// Sign: true when the leading 'N' is present (received by party A)
+    pub negative: bool,
+    /// ISO 4217 currency code
+    pub currency: String,
+    /// Interest amount
+    pub amount: f64,
+}
+
+impl SwiftField for Field34E {
+    fn parse(input: &str) -> crate::Result<Self>
+    where
+        Self: Sized,
+    {
+        let has_negative_sign = input.len() >= 5
+            && input.starts_with('N')
+            && input.as_bytes()[1..4]
+                .iter()
+                .all(|b| b.is_ascii_uppercase())
+            && input.as_bytes()[4].is_ascii_digit();
+        let (negative, rest) = if has_negative_sign {
+            (true, &input[1..])
+        } else {
+            (false, input)
+        };
+
+        if rest.len() < 4 {
+            return Err(ParseError::InvalidFormat {
+                message: format!(
+                    "Field 34E must be [N]3!a15d, found {} characters after sign",
+                    rest.len()
+                ),
+            });
+        }
+
+        let currency = parse_currency(&rest[0..3])?;
+        let amount_str = &rest[3..];
+        if amount_str.len() > 15
+            || !amount_str.contains(',')
+            || amount_str.starts_with(',')
+            || !amount_str.chars().all(|c| c.is_ascii_digit() || c == ',')
+        {
+            return Err(ParseError::InvalidFormat {
+                message: format!(
+                    "Field 34E amount must be 15d with mandatory decimal comma, found '{}'",
+                    amount_str
+                ),
+            });
+        }
+        let amount = super::swift_utils::parse_amount_with_currency(amount_str, &currency)?;
+
+        // T14: sign must not be present when amount is zero
+        if negative && amount == 0.0 {
+            return Err(ParseError::InvalidFormat {
+                message: "Field 34E sign must not be present when amount is zero (T14)".to_string(),
+            });
+        }
+
+        Ok(Field34E {
+            negative,
+            currency,
+            amount,
+        })
+    }
+
+    fn to_swift_string(&self) -> String {
+        let sign = if self.negative { "N" } else { "" };
+        format!(
+            ":34E:{}{}{}",
+            sign,
+            self.currency,
+            super::swift_utils::format_swift_amount_for_currency(self.amount, &self.currency)
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests_34c_mt300 {
     use super::*;
@@ -317,5 +410,36 @@ mod tests_34c_mt300 {
         assert!(Field34C::parse("CHAR/NUSD0,00").is_err());
         assert!(Field34C::parse("CHAR/USD-10,00").is_err());
         assert!(Field34C::parse("CHAR/USD100").is_err());
+    }
+
+    #[test]
+    fn test_field34e_parse() {
+        let field = Field34E::parse("CHF210000,").unwrap();
+        assert!(!field.negative);
+        assert_eq!(field.currency, "CHF");
+        assert_eq!(field.amount, 210000.0);
+        assert_eq!(field.to_swift_string(), ":34E:CHF210000,00");
+
+        let field = Field34E::parse("NCHF210000,").unwrap();
+        assert!(field.negative);
+        assert_eq!(field.currency, "CHF");
+        assert_eq!(field.to_swift_string(), ":34E:NCHF210000,00");
+
+        // Zero amount allowed without N (floating rate opening confirmation), forbidden with N (T14)
+        assert!(Field34E::parse("USD0,00").is_ok());
+        assert!(Field34E::parse("NUSD0,00").is_err());
+
+        // N-prefixed currency (NOK, NZD) must not be stripped as negative sign
+        let nok = Field34E::parse("NOK1234,50").unwrap();
+        assert!(!nok.negative);
+        assert_eq!(nok.currency, "NOK");
+        let neg_nok = Field34E::parse("NNOK1234,50").unwrap();
+        assert!(neg_nok.negative);
+        assert_eq!(neg_nok.currency, "NOK");
+
+        // Invalid formats
+        assert!(Field34E::parse("CHF210000").is_err());
+        assert!(Field34E::parse("USD-10,00").is_err());
+        assert!(Field34E::parse("US10,00").is_err());
     }
 }

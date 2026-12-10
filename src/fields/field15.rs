@@ -66,6 +66,21 @@ impl_swift_field_empty!(
     "15F",
     "**Field 15F: New Sequence (Post-Trade Events)**\n\nMarks the start of sequence F.\n\n**Format:** Empty field\n**Example:**\n```text\n:15F:\n```"
 );
+impl_swift_field_empty!(
+    Field15G,
+    "15G",
+    "**Field 15G: New Sequence (Tax Information)**\n\nMarks the start of sequence G.\n\n**Format:** Empty field\n**Example:**\n```text\n:15G:\n```"
+);
+impl_swift_field_empty!(
+    Field15H,
+    "15H",
+    "**Field 15H: New Sequence (Additional Information)**\n\nMarks the start of sequence H.\n\n**Format:** Empty field\n**Example:**\n```text\n:15H:\n```"
+);
+impl_swift_field_empty!(
+    Field15I,
+    "15I",
+    "**Field 15I: New Sequence (Additional Amounts)**\n\nMarks the start of sequence I.\n\n**Format:** Empty field\n**Example:**\n```text\n:15I:\n```"
+);
 
 #[cfg(test)]
 mod tests {
@@ -82,5 +97,11 @@ mod tests {
     fn test_field15a_to_swift_string() {
         assert_eq!(Field15A {}.to_swift_string(), ":15A:");
         assert_eq!(Field15F {}.to_swift_string(), ":15F:");
+        assert_eq!(Field15G {}.to_swift_string(), ":15G:");
+        assert_eq!(Field15H {}.to_swift_string(), ":15H:");
+        assert_eq!(Field15I {}.to_swift_string(), ":15I:");
+        assert!(Field15G::parse("").is_ok());
+        assert!(Field15H::parse("").is_ok());
+        assert!(Field15I::parse("").is_ok());
     }
 }

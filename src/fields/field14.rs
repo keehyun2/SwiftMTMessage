@@ -190,6 +190,50 @@ impl SwiftField for Field14E {
     }
 }
 
+/// **Field 14D: Day Count Fraction**
+///
+/// Specifies the number of days taken into account for the calculation of
+/// interest as per ISDA definitions (MT320 sequence B).
+///
+/// **Format:** `7x` (Code)
+/// **Codes:** `30E/360`, `360/360`, `ACT/360`, `ACT/365`, `AFI/365` (T36).
+///
+/// **Example:**
+/// ```text
+/// :14D:360/360
+/// :14D:ACT/360
+/// ```
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "jsonschema", derive(schemars::JsonSchema))]
+pub struct Field14D {
+    /// Day count fraction code (T36)
+    pub day_count_fraction: String,
+}
+
+impl SwiftField for Field14D {
+    fn parse(input: &str) -> crate::Result<Self>
+    where
+        Self: Sized,
+    {
+        const CODES: [&str; 5] = ["30E/360", "360/360", "ACT/360", "ACT/365", "AFI/365"];
+        if !CODES.contains(&input) {
+            return Err(ParseError::InvalidFormat {
+                message: format!(
+                    "Field 14D must be one of 30E/360, 360/360, ACT/360, ACT/365, AFI/365 (T36), found '{}'",
+                    input
+                ),
+            });
+        }
+        Ok(Field14D {
+            day_count_fraction: input.to_string(),
+        })
+    }
+
+    fn to_swift_string(&self) -> String {
+        format!(":14D:{}", self.day_count_fraction)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -272,5 +316,17 @@ mod tests {
         // Max 35 chars
         let long = "A".repeat(36);
         assert!(Field14E::parse(&long).is_err());
+    }
+
+    #[test]
+    fn test_field14d_parse() {
+        for code in ["30E/360", "360/360", "ACT/360", "ACT/365", "AFI/365"] {
+            let field = Field14D::parse(code).unwrap();
+            assert_eq!(field.day_count_fraction, code);
+            assert_eq!(field.to_swift_string(), format!(":14D:{}", code));
+        }
+
+        assert!(Field14D::parse("ACT/ACT").is_err());
+        assert!(Field14D::parse("").is_err());
     }
 }

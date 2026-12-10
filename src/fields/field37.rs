@@ -89,6 +89,122 @@ impl SwiftField for Field37H {
     }
 }
 
+/// Parse a `12d` rate string with mandatory decimal comma (T40, T43).
+fn parse_12d_rate(input: &str, field_name: &str) -> crate::Result<f64> {
+    if input.is_empty() || input.len() > 12 {
+        return Err(ParseError::InvalidFormat {
+            message: format!(
+                "{} rate must be 1 to 12 characters, found {}",
+                field_name,
+                input.len()
+            ),
+        });
+    }
+    if input.matches(',').count() != 1
+        || input.starts_with(',')
+        || !input.chars().all(|c| c.is_ascii_digit() || c == ',')
+    {
+        return Err(ParseError::InvalidFormat {
+            message: format!(
+                "{} rate must be 12d with integer digit and mandatory decimal comma, found '{}'",
+                field_name, input
+            ),
+        });
+    }
+    parse_amount(input)
+}
+
+fn format_12d_rate(rate: f64) -> String {
+    let s = format!("{}", rate.abs()).replace('.', ",");
+    if s.contains(',') {
+        s
+    } else {
+        format!("{},", s)
+    }
+}
+
+/// **Field 37G: Interest Rate**
+///
+/// Specifies the interest rate for a fixed loan/deposit confirmation
+/// (MT320 sequence B). Negative rates are prefixed with `N`.
+///
+/// **Format:** `[N]12d` (Sign)(Rate)
+/// **Constraints:** T40/T43 (integer digit + mandatory decimal comma, max 12d),
+/// T14 (`N` must not be present when rate is zero).
+///
+/// **Example:**
+/// ```text
+/// :37G:4,2
+/// :37G:N0,25
+/// ```
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "jsonschema", derive(schemars::JsonSchema))]
+pub struct Field37G {
+    /// Sign: true when the leading 'N' is present (negative interest rate)
+    pub negative: bool,
+    /// Interest rate magnitude (e.g. 4.2 for 4.2%)
+    pub rate: f64,
+}
+
+impl SwiftField for Field37G {
+    fn parse(input: &str) -> crate::Result<Self>
+    where
+        Self: Sized,
+    {
+        let (negative, rest) = if let Some(stripped) = input.strip_prefix('N') {
+            (true, stripped)
+        } else {
+            (false, input)
+        };
+
+        let rate = parse_12d_rate(rest, "Field 37G")?;
+        if negative && rate == 0.0 {
+            return Err(ParseError::InvalidFormat {
+                message: "Field 37G sign must not be present when rate is zero (T14)".to_string(),
+            });
+        }
+
+        Ok(Field37G { negative, rate })
+    }
+
+    fn to_swift_string(&self) -> String {
+        let sign = if self.negative { "N" } else { "" };
+        format!(":37G:{}{}", sign, format_12d_rate(self.rate))
+    }
+}
+
+/// **Field 37L: Tax Rate**
+///
+/// Specifies the tax percentage in MT320 sequence G (Tax Information).
+///
+/// **Format:** `12d` (Rate)
+/// **Constraints:** T40/T43 (integer digit + mandatory decimal comma, max 12d).
+///
+/// **Example:**
+/// ```text
+/// :37L:15,5
+/// ```
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "jsonschema", derive(schemars::JsonSchema))]
+pub struct Field37L {
+    /// Tax rate percentage
+    pub rate: f64,
+}
+
+impl SwiftField for Field37L {
+    fn parse(input: &str) -> crate::Result<Self>
+    where
+        Self: Sized,
+    {
+        let rate = parse_12d_rate(input, "Field 37L")?;
+        Ok(Field37L { rate })
+    }
+
+    fn to_swift_string(&self) -> String {
+        format!(":37L:{}", format_12d_rate(self.rate))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -151,5 +267,50 @@ mod tests {
 
         // Empty input
         assert!(Field37H::parse("").is_err());
+    }
+
+    #[test]
+    fn test_field37g_parse() {
+        let field = Field37G::parse("4,2").unwrap();
+        assert!(!field.negative);
+        assert_eq!(field.rate, 4.2);
+        assert_eq!(field.to_swift_string(), ":37G:4,2");
+
+        let field = Field37G::parse("4,").unwrap();
+        assert_eq!(field.rate, 4.0);
+        assert_eq!(field.to_swift_string(), ":37G:4,");
+
+        let field = Field37G::parse("0,").unwrap();
+        assert!(!field.negative);
+        assert_eq!(field.rate, 0.0);
+        assert_eq!(field.to_swift_string(), ":37G:0,");
+
+        let field = Field37G::parse("N0,25").unwrap();
+        assert!(field.negative);
+        assert_eq!(field.rate, 0.25);
+        assert_eq!(field.to_swift_string(), ":37G:N0,25");
+
+        // T14: N on zero rate rejected
+        assert!(Field37G::parse("N0,").is_err());
+        assert!(Field37G::parse("N0,00").is_err());
+        // Missing comma, leading comma, >12 chars, minus sign
+        assert!(Field37G::parse("4").is_err());
+        assert!(Field37G::parse(",5").is_err());
+        assert!(Field37G::parse("-4,2").is_err());
+        assert!(Field37G::parse("1234567890123").is_err());
+    }
+
+    #[test]
+    fn test_field37l_parse() {
+        let field = Field37L::parse("15,5").unwrap();
+        assert_eq!(field.rate, 15.5);
+        assert_eq!(field.to_swift_string(), ":37L:15,5");
+
+        let field = Field37L::parse("20,").unwrap();
+        assert_eq!(field.to_swift_string(), ":37L:20,");
+
+        assert!(Field37L::parse("N15,5").is_err());
+        assert!(Field37L::parse("15").is_err());
+        assert!(Field37L::parse("").is_err());
     }
 }

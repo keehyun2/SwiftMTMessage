@@ -238,6 +238,79 @@ impl SwiftField for Field30F {
     }
 }
 
+/// **Field 30P: Maturity Date**
+///
+/// Latest agreed maturity date on which the principal is to be returned and
+/// the interest due (MT320 sequence B).
+///
+/// **Format:** `8!n` (Date, YYYYMMDD - T50)
+///
+/// **Example:**
+/// ```text
+/// :30P:20090618
+/// ```
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "jsonschema", derive(schemars::JsonSchema))]
+pub struct Field30P {
+    /// Maturity date (YYYYMMDD)
+    #[serde(with = "crate::fields::field32::date_string")]
+    #[cfg_attr(feature = "jsonschema", schemars(with = "String"))]
+    pub maturity_date: NaiveDate,
+}
+
+impl SwiftField for Field30P {
+    fn parse(input: &str) -> crate::Result<Self>
+    where
+        Self: Sized,
+    {
+        let maturity_date = parse_date_yyyymmdd_field(input, "Field 30P maturity date")?;
+        Ok(Field30P { maturity_date })
+    }
+
+    fn to_swift_string(&self) -> String {
+        format!(":30P:{}", format_date_yyyymmdd(&self.maturity_date))
+    }
+}
+
+/// **Field 30X: Next Interest Due Date**
+///
+/// Date the next interest is due (MT320 sequence B, rule C3).
+///
+/// **Format:** `8!n` (Date, YYYYMMDD - T50)
+///
+/// **Example:**
+/// ```text
+/// :30X:20090618
+/// ```
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "jsonschema", derive(schemars::JsonSchema))]
+pub struct Field30X {
+    /// Next interest due date (YYYYMMDD)
+    #[serde(with = "crate::fields::field32::date_string")]
+    #[cfg_attr(feature = "jsonschema", schemars(with = "String"))]
+    pub next_interest_due_date: NaiveDate,
+}
+
+impl SwiftField for Field30X {
+    fn parse(input: &str) -> crate::Result<Self>
+    where
+        Self: Sized,
+    {
+        let next_interest_due_date =
+            parse_date_yyyymmdd_field(input, "Field 30X next interest due date")?;
+        Ok(Field30X {
+            next_interest_due_date,
+        })
+    }
+
+    fn to_swift_string(&self) -> String {
+        format!(
+            ":30X:{}",
+            format_date_yyyymmdd(&self.next_interest_due_date)
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests_30_mt300 {
     use super::*;
@@ -256,6 +329,12 @@ mod tests_30_mt300 {
 
         let field = Field30F::parse("20170120").unwrap();
         assert_eq!(field.to_swift_string(), ":30F:20170120");
+
+        let field = Field30P::parse("20090618").unwrap();
+        assert_eq!(field.to_swift_string(), ":30P:20090618");
+
+        let field = Field30X::parse("20090618").unwrap();
+        assert_eq!(field.to_swift_string(), ":30X:20090618");
 
         // Invalid dates
         assert!(Field30T::parse("20161305").is_err());
