@@ -470,6 +470,44 @@ impl SwiftField for Field21H {
     }
 }
 
+/// **Field 21N: Contract Number Party A**
+///
+/// Specifies the contract number of the transaction from party A's viewpoint
+/// (MT320 sequence A, rule C2).
+///
+/// **Format:** `16x` (Contract Number)
+///
+/// **Example:**
+/// ```text
+/// :21N:LN1234567890
+/// ```
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "jsonschema", derive(schemars::JsonSchema))]
+pub struct Field21N {
+    /// Contract number assigned by party A (max 16 chars)
+    pub contract_number: String,
+}
+
+impl SwiftField for Field21N {
+    fn parse(input: &str) -> crate::Result<Self>
+    where
+        Self: Sized,
+    {
+        if input.is_empty() {
+            return Err(ParseError::InvalidFormat {
+                message: "Field 21N contract number cannot be empty".to_string(),
+            });
+        }
+        let contract_number = parse_max_length(input, 16, "Field 21N contract number")?;
+        parse_swift_chars(&contract_number, "Field 21N contract number")?;
+        Ok(Field21N { contract_number })
+    }
+
+    fn to_swift_string(&self) -> String {
+        format!(":21N:{}", self.contract_number)
+    }
+}
+
 /// Validate T26 slash rules: no leading/trailing slash, no '//'.
 fn validate_no_double_slash(value: &str, field_name: &str) -> Result<(), ParseError> {
     if value.starts_with('/') || value.ends_with('/') {
@@ -526,5 +564,15 @@ mod tests_21_mt300 {
         assert!(Field21H::parse("XXXX/REF").is_err());
         assert!(Field21H::parse("ROLL").is_err());
         assert!(Field21H::parse("ROLL//REF").is_err());
+    }
+
+    #[test]
+    fn test_field21n_parse() {
+        let field = Field21N::parse("LN1234567890").unwrap();
+        assert_eq!(field.contract_number, "LN1234567890");
+        assert_eq!(field.to_swift_string(), ":21N:LN1234567890");
+
+        assert!(Field21N::parse("").is_err());
+        assert!(Field21N::parse(&"A".repeat(17)).is_err());
     }
 }

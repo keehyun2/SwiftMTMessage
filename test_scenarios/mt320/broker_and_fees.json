@@ -1,0 +1,114 @@
+{
+    "variables": {
+        "sender_bic": {"fake": ["bic8"]},
+        "receiver_bic": {"fake": ["bic8"]},
+        "broker_bic": "HBUTHKHH",
+        "transaction_ref": {"cat": ["BK", 1000000000]},
+        "trade_date": {"fake": ["date", "%Y-%m-%d"]},
+        "value_date": {"fake": ["date", "%Y-%m-%d"]},
+        "maturity_date": {"fake": ["date", "%Y-%m-%d"]},
+        "next_interest_date": {"fake": ["date", "%Y-%m-%d"]},
+        "fee_date_1": {"fake": ["date", "%Y-%m-%d"]},
+        "fee_date_2": {"fake": ["date", "%Y-%m-%d"]}
+    },
+    "schema": {
+        "basic_header": {
+            "application_id": "F",
+            "service_id": "01",
+            "logical_terminal": {"cat": [{"var": "sender_bic"}, "XXXX"]},
+            "sender_bic": {"var": "sender_bic"},
+            "session_number": "0001",
+            "sequence_number": "000001"
+        },
+        "application_header": {
+            "direction": "I",
+            "message_type": "320",
+            "destination_address": {"cat": [{"var": "receiver_bic"}, "XXXX"]},
+            "receiver_bic": {"var": "receiver_bic"},
+            "priority": "N"
+        },
+        "message_type": "320",
+        "fields": {
+            "15A": {},
+            "20": {"reference": {"var": "transaction_ref"}},
+            "22A": {"operation_type": "NEWT"},
+            "94A": {"scope": "BROK"},
+            "22B": {"event_type": "CONF"},
+            "22C": {
+                "party_code_1": "ANYBBB",
+                "reference_code": "0375",
+                "party_code_2": "SAVEZZ"
+            },
+            "82A": {"bic": {"var": "sender_bic"}},
+            "87A": {"bic": {"var": "receiver_bic"}},
+            "15B": {},
+            "17R": {"indicator": "B"},
+            "30T": {"trade_date": {"var": "trade_date"}},
+            "30V": {"value_date": {"var": "value_date"}},
+            "30P": {"maturity_date": {"var": "maturity_date"}},
+            "32B": {"currency": "EUR", "amount": 10000000},
+            "30X": {"next_interest_due_date": {"var": "next_interest_date"}},
+            "34E": {"negative": false, "currency": "EUR", "amount": 93750},
+            "37G": {"negative": false, "rate": 3.75},
+            "14D": {"day_count_fraction": "ACT/360"},
+            "sequence_c": {
+                "15C": {},
+                "53A": {"bic": "BSUICH22"},
+                "86A": {"bic": "DEUTDEFF"},
+                "56A": {"bic": "UBSWCHZH"},
+                "57A": {"bic": "CITICHZZ"}
+            },
+            "sequence_d": {
+                "15D": {},
+                "57A": {"bic": "BSUICH22"}
+            },
+            "sequence_e": {
+                "15E": {},
+                "57A": {"bic": "CITICHZZ"}
+            },
+            "sequence_f": {
+                "15F": {},
+                "57A": {"bic": "BSUICH22"}
+            },
+            "sequence_g": {
+                "15G": {},
+                "37L": {"rate": 15.5},
+                "33B": {"currency": "EUR", "amount": 79218.75},
+                "36": {"rate": 1.085},
+                "33E": {"currency": "USD", "amount": 15766.40}
+            },
+            "sequence_h": {
+                "15H": {},
+                "24D": {
+                    "method": "BROK",
+                    "additional_information": "VOICE"
+                },
+                "88A": {"bic": {"var": "broker_bic"}},
+                "71F": {"currency": "EUR", "amount": 1250},
+                "34C": [
+                    {
+                        "commission_type": "CHAR",
+                        "negative": false,
+                        "currency": "EUR",
+                        "amount": 250
+                    }
+                ]
+            },
+            "sequence_i": {
+                "15I": {},
+                "18A": {"number": 2},
+                "payments": [
+                    {
+                        "30F": {"settlement_date": {"var": "fee_date_1"}},
+                        "32H": {"negative": false, "currency": "EUR", "amount": 5000}
+                    },
+                    {
+                        "30F": {"settlement_date": {"var": "fee_date_2"}},
+                        "32H": {"negative": true, "currency": "EUR", "amount": 2500}
+                    }
+                ],
+                "57A": {"bic": "CITICHZZ"}
+            }
+        }
+    }
+}

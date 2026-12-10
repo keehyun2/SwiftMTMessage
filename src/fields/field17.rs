@@ -144,6 +144,12 @@ impl_indicator_field!(
     "**Field 17Q: Trade with Non-EEA Counterparty Indicator**\n\nSpecifies whether the counterparty has entered into a trade with a\nnon-EEA counterparty not subject to reporting (codes: Y/N, T36).\n\n**Format:** `1!a`\n\n**Example:**\n```text\n:17Q:N\n```"
 );
 impl_indicator_field!(
+    Field17R,
+    "17R",
+    &['B', 'L'],
+    "**Field 17R: Party A's Role**\n\nSpecifies whether party A is the borrower (B) or the lender (L)\n(codes: B/L, T67, MT320 sequence B).\n\n**Format:** `1!a`\n\n**Example:**\n```text\n:17R:B\n```"
+);
+impl_indicator_field!(
     Field17S,
     "17S",
     &['Y', 'N'],
@@ -229,6 +235,12 @@ mod tests {
         assert!(Field17Y::parse("F").is_ok());
         assert!(Field17Y::parse("N").is_ok());
         assert!(Field17Y::parse("Y").is_err());
+
+        // 17R: B/L
+        assert_eq!(Field17R::parse("B").unwrap().indicator, 'B');
+        assert_eq!(Field17R::parse("L").unwrap().indicator, 'L');
+        assert_eq!(Field17R::parse("B").unwrap().to_swift_string(), ":17R:B");
+        assert!(Field17R::parse("Y").is_err());
 
         // 17M: 1!a corporate sector code (EMIR/NACE)
         assert_eq!(Field17M::parse("C").unwrap().indicator, 'C');

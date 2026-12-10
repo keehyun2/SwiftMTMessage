@@ -114,6 +114,7 @@ fn json_to_mt(
         "296" | "MT296" => convert_json!(MT296),
         "299" | "MT299" => convert_json!(MT299),
         "300" | "MT300" => convert_json!(MT300),
+        "320" | "MT320" => convert_json!(MT320),
         "900" | "MT900" => convert_json!(MT900),
         "910" | "MT910" => convert_json!(MT910),
         "920" | "MT920" => convert_json!(MT920),

@@ -854,7 +854,10 @@ impl SwiftField for Field32H {
             ":32H:{}{}{}",
             sign,
             self.currency,
-            super::swift_utils::format_swift_amount_for_currency(self.amount, &self.currency)
+            super::swift_utils::format_swift_amount_for_currency_with_comma(
+                self.amount,
+                &self.currency
+            )
         )
     }
 }
@@ -906,5 +909,21 @@ mod tests_32_mt300 {
 
         // Commodity currency not allowed
         assert!(Field32H::parse("NXAU1234,56").is_err());
+
+        // Zero-decimal (JPY) and 3-decimal (KWD) round-trip with mandatory comma
+        let jpy = Field32H::parse("JPY1000000,").unwrap();
+        assert_eq!(jpy.to_swift_string(), ":32H:JPY1000000,");
+        assert_eq!(Field32H::parse("JPY1000000,").unwrap(), jpy);
+
+        let neg_jpy = Field32H::parse("NJPY1000000,").unwrap();
+        assert_eq!(neg_jpy.to_swift_string(), ":32H:NJPY1000000,");
+
+        let zero_jpy = Field32H::parse("JPY0,").unwrap();
+        assert_eq!(zero_jpy.to_swift_string(), ":32H:JPY0,");
+        assert!(Field32H::parse("NJPY0,").is_err());
+
+        let kwd = Field32H::parse("KWD100,125").unwrap();
+        assert_eq!(kwd.to_swift_string(), ":32H:KWD100,125");
+        assert!(Field32H::parse("KWD100,1255").is_err());
     }
 }

@@ -1,0 +1,10 @@
+{
+    "message_type": "MT320",
+    "description": "Fixed Loan/Deposit Confirmation",
+    "scenarios": [
+        {"file": "standard.json", "description": "Standard fixed loan/deposit initial confirmation (CONF)"},
+        {"file": "rollover.json", "description": "Loan/deposit rollover confirmation (ROLL) with interest period"},
+        {"file": "maturity.json", "description": "Loan/deposit maturity/liquidation notice (MATU)"},
+        {"file": "broker_and_fees.json", "description": "Brokered confirmation with optional sequences E, F, G, H, I"}
+    ]
+}

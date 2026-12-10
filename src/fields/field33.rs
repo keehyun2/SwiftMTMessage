@@ -167,7 +167,10 @@ impl SwiftField for Field33E {
         format!(
             ":33E:{}{}",
             self.currency,
-            super::swift_utils::format_swift_amount_for_currency(self.amount, &self.currency)
+            super::swift_utils::format_swift_amount_for_currency_with_comma(
+                self.amount,
+                &self.currency
+            )
         )
     }
 }
@@ -188,5 +191,13 @@ mod tests_33_mt300 {
         assert!(Field33E::parse("USD-100,00").is_err());
         assert!(Field33E::parse("USD500000").is_err());
         assert!(Field33E::parse("USD12345678901234,5").is_err());
+
+        // Zero-decimal (JPY) and 3-decimal (KWD) round-trip
+        let jpy = Field33E::parse("JPY500000,").unwrap();
+        assert_eq!(jpy.to_swift_string(), ":33E:JPY500000,");
+        assert_eq!(Field33E::parse("JPY500000,").unwrap(), jpy);
+
+        let kwd = Field33E::parse("KWD100,125").unwrap();
+        assert_eq!(kwd.to_swift_string(), ":33E:KWD100,125");
     }
 }

@@ -70,6 +70,48 @@ impl SwiftField for Field22A {
     }
 }
 
+/// **Field 22B: Type of Event**
+///
+/// Specifies the event in the life of a fixed loan/deposit (MT320 sequence A).
+///
+/// **Format:** `4!c` (Type)
+/// **Codes:** `CONF`, `MATU`, `ROLL` (T93)
+///
+/// **Example:**
+/// ```text
+/// :22B:CONF
+/// ```
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "jsonschema", derive(schemars::JsonSchema))]
+pub struct Field22B {
+    /// Event type code (CONF, MATU, ROLL)
+    pub event_type: String,
+}
+
+impl SwiftField for Field22B {
+    fn parse(input: &str) -> crate::Result<Self>
+    where
+        Self: Sized,
+    {
+        const CODES: [&str; 3] = ["CONF", "MATU", "ROLL"];
+        if !CODES.contains(&input) {
+            return Err(ParseError::InvalidFormat {
+                message: format!(
+                    "Field 22B must be one of CONF, MATU, ROLL (T93), found '{}'",
+                    input
+                ),
+            });
+        }
+        Ok(Field22B {
+            event_type: input.to_string(),
+        })
+    }
+
+    fn to_swift_string(&self) -> String {
+        format!(":22B:{}", self.event_type)
+    }
+}
+
 /// **Field 22C: Common Reference**
 ///
 /// Reference common to both the Sender and the Receiver, made up of the party
@@ -604,6 +646,17 @@ mod tests {
             Field22A::parse("NEWT").unwrap().to_swift_string(),
             ":22A:NEWT"
         );
+    }
+
+    #[test]
+    fn test_field22b_parse() {
+        for code in ["CONF", "MATU", "ROLL"] {
+            let field = Field22B::parse(code).unwrap();
+            assert_eq!(field.event_type, code);
+            assert_eq!(field.to_swift_string(), format!(":22B:{}", code));
+        }
+        assert!(Field22B::parse("EXOP").is_err());
+        assert!(Field22B::parse("").is_err());
     }
 
     #[test]
