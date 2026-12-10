@@ -573,6 +573,19 @@ impl Parse {
                     DataflowError::Validation(format!("MT300 JSON conversion failed: {e}"))
                 })?
             }
+            "320" => {
+                let Some(mt320_message) = parsed_message.into_mt320() else {
+                    error!("Failed to convert SwiftMessage to MT320");
+                    return Err(DataflowError::Validation(
+                        "MT320 message not found in SwiftMT message".to_string(),
+                    ));
+                };
+                method = "normal".to_string();
+                serde_json::to_value(&mt320_message).map_err(|e| {
+                    error!(error = ?e, "MT320 JSON conversion failed");
+                    DataflowError::Validation(format!("MT320 JSON conversion failed: {e}"))
+                })?
+            }
             "935" => {
                 let Some(mt935_message) = parsed_message.into_mt935() else {
                     error!("Failed to convert SwiftMessage to MT935");

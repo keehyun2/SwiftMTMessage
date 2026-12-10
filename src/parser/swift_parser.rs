@@ -48,8 +48,8 @@ use crate::errors::{ParseError, Result, SwiftValidationError};
 use crate::headers::{ApplicationHeader, BasicHeader, Trailer, UserHeader};
 use crate::messages::{
     MT101, MT103, MT104, MT107, MT110, MT111, MT112, MT190, MT191, MT192, MT196, MT199, MT200,
-    MT202, MT204, MT205, MT210, MT290, MT291, MT292, MT296, MT299, MT300, MT900, MT910, MT920,
-    MT935, MT940, MT941, MT942, MT950,
+    MT202, MT204, MT205, MT210, MT290, MT291, MT292, MT296, MT299, MT300, MT320, MT900, MT910,
+    MT920, MT935, MT940, MT941, MT942, MT950,
 };
 use crate::swift_error_codes::t_series;
 use crate::{ParsedSwiftMessage, SwiftMessage, SwiftMessageBody};
@@ -731,6 +731,10 @@ impl SwiftParser {
             "300" => {
                 let parsed = self.parse_message::<MT300>(raw_message)?;
                 Ok(ParsedSwiftMessage::MT300(Box::new(parsed)))
+            }
+            "320" => {
+                let parsed = self.parse_message::<MT320>(raw_message)?;
+                Ok(ParsedSwiftMessage::MT320(Box::new(parsed)))
             }
             _ => Err(ParseError::UnsupportedMessageType {
                 message_type: message_type.to_string(),
